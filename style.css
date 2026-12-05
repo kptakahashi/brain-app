@@ -431,3 +431,4 @@ nav#tabbar button.active { color: var(--accent); }
   margin-top: 9px; padding: 10px 13px; border-radius: 10px;
   background: var(--err-soft); color: var(--err); font-size: 12.5px; line-height: 1.6;
 }
+.hint.warn-text { color: var(--err); background: var(--err-soft); padding: 8px 10px; border-radius: 8px; }

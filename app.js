@@ -143,12 +143,31 @@ async function handleSharedIntake() {
 function guessBook(data) {
   const t = data.text || "";
   let book, author, count;
+  let expected = 0, lastLoc = "", hidden = false;
   if (data.format === "html") {
     const bt = t.match(/class="bookTitle"[^>]*>([^<]+)</);
     const au = t.match(/class="authors"[^>]*>([^<]+)</);
     book = bt ? bt[1].trim() : "";
     author = au ? au[1].trim() : "";
     count = (t.match(/class="noteText"/g) || []).length || 1;
+  } else if (/のハイライト\s*\|\s*位置/.test(t)) {
+    // ブラウザのノートブック(read.amazon.co.jp/notebook)をコピーしたもの。
+    // 「メモ付きのKindle本:」の次が書名、その次が著者。見出し「N 個のハイライト | M 個のメモ」が総数。
+    const lines = t.split("\n").map((s) => s.trim());
+    const i = lines.findIndex((s) => /Kindle本[:：]$/.test(s));
+    const after = i >= 0 ? lines.slice(i + 1).filter(Boolean) : [];
+    book = after[0] && !/のハイライト|位置/.test(after[0]) ? after[0] : "";
+    author = after[1] && !/注釈|のハイライト|位置/.test(after[1]) ? after[1] : "";
+    // 同じ所を2回貼ることもあるので、位置の重複を除いて数える
+    const locs = [...t.matchAll(/(ハイライト|メモ)\s*\|\s*位置[:：]\s*([\d,]+)/g)].map((m) => m[1] + m[2]);
+    count = new Set(locs).size;
+    const hl = t.match(/([\d,]+)\s*個のハイライト/);
+    const memo = t.match(/([\d,]+)\s*個のメモ/);
+    const num = (m) => (m ? parseInt(m[1].replace(/,/g, ""), 10) : 0);
+    if (hl) expected = num(hl) + num(memo);
+    const nums = [...t.matchAll(/位置[:：]\s*([\d,]+)/g)].map((m) => parseInt(m[1].replace(/,/g, ""), 10));
+    lastLoc = nums.length ? Math.max(...nums).toLocaleString() : "";
+    hidden = /エクスポートの制限/.test(t);
   } else {
     // Kindle アプリの共有: 「"引用" — 著者『書名』」や「…(書名)」、amazon リンクなど。取れなければ空のまま
     const m1 = t.match(/[『「]([^』」]{2,60})[』」]/);
@@ -159,7 +178,19 @@ function guessBook(data) {
     count = Math.max(1, (t.match(/\n\s*\n/g) || []).length);
   }
   if (!book && data.title) book = data.title.trim();
-  return { book, author, count };
+  return { book, author, count, expected, lastLoc, hidden };
+}
+
+/** ノートブックの見出しの件数より実際に入っていた件数が少なければ、途中で切れたと知らせる */
+function truncWarning(g) {
+  if (!g.expected || g.count >= g.expected) return "";
+  const why = g.hidden
+    ? "Amazon 側で「エクスポートの制限」が出ているため、ページに出ていない分は取れません。"
+    : "スマホのコピー・共有の文字数上限で途中から切れています。";
+  const next = g.lastLoc
+    ? `最後に入っていたのは「位置: ${esc(g.lastLoc)}」です。まず「ためておく」を押し、ノートブックでそこより後ろをコピーして同じ書名でためてから、記録タブの「まとめて依頼」で送ってください。`
+    : "";
+  return `<p class="hint warn-text">⚠ ${g.expected}件のうち${g.count}件しか入っていません。${why}${g.hidden ? "" : next}</p>`;
 }
 
 function showKindleConfirm(data) {
@@ -171,7 +202,8 @@ function showKindleConfirm(data) {
     <p class="hint">Kindle から共有された内容を AI が読み、関連するフレームの「参考」として Vault に入れます。書名が違えば直してください。</p>
     <label class="fld"><span>書名</span><input id="kb-book" value="${esc(g.book)}" placeholder="書名"></label>
     <label class="fld"><span>著者(任意)</span><input id="kb-author" value="${esc(g.author)}" placeholder="著者"></label>
-    <div class="meta">${data.format === "html" ? "ノートブック(HTML)" : "共有テキスト"} ・ 約${g.count}件 ・ ${(data.text.length / 1000).toFixed(1)}KB</div>
+    <div class="meta">${data.format === "html" ? "ノートブック(HTML)" : "共有テキスト"} ・ ${g.expected ? `${g.count} / ${g.expected}件` : `約${g.count}件`} ・ ${data.text.length.toLocaleString()}文字</div>
+    ${truncWarning(g)}
     <div class="card"><div class="meta">${esc(preview)}…</div></div>
     <div class="btn-row">
       <button class="primary" data-action="kindle-send">取り込みを依頼</button>
@@ -181,6 +213,25 @@ function showKindleConfirm(data) {
     ${data.format === "text" ? `<p class="hint">「ためておく」: 同じ本のハイライトを端末に貯め、記録タブから1回で依頼できます（出版社のエクスポート上限を避ける方法）。</p>` : ""}`;
   $("#modal").hidden = false;
   window._sharedKindle = data;
+  // 続きの貼り付けは見出しが無く書名が取れないので、ためている本の名前を入れておく(分割して足すとき用)
+  if (!g.book)
+    basketGet().then((b) => {
+      const keys = Object.keys(b);
+      const inp = $("#kb-book");
+      if (keys.length && inp && !inp.value) inp.value = keys[keys.length - 1];
+    });
+}
+
+/** キーボードの貼り付けを通さず、クリップボードの中身を直接読む(キーボード側の文字数上限を避ける) */
+async function readClipboardKindle() {
+  let text;
+  try {
+    text = (await navigator.clipboard.readText()) || "";
+  } catch {
+    return toast("クリップボードを読めませんでした。許可を求められたら「許可」を選んでください。", 5000);
+  }
+  if (!text.trim()) return toast("クリップボードが空です。ノートブックで全選択→コピーしてから押してください。", 5000);
+  showKindleConfirm({ format: "text", text, title: "", url: "", fileName: "", source: "clipboard" });
 }
 
 // ---- 読書バスケット（同じ本のハイライトを端末にためて一括依頼。電波不要）
@@ -1208,6 +1259,7 @@ document.addEventListener("click", async (ev) => {
   if (a === "capture-ai") doCapture(true);
   else if (a === "capture-raw") doCapture(false);
   else if (a === "mic") toggleMic();
+  else if (a === "capture-clip") readClipboardKindle();
 
   else if (a === "kindle-send") {
     const data = window._sharedKindle;
@@ -1223,7 +1275,7 @@ document.addEventListener("click", async (ev) => {
       text: data.text,
       format: data.format,
       fileName: data.fileName || "",
-      source: "share",
+      source: data.source || "share",
     });
   }
   else if (a === "kindle-stash") {
@@ -1405,8 +1457,9 @@ $("#kind-toggle").addEventListener("click", (e) => {
   if (hint)
     hint.textContent =
       captureKind === "kindle"
-        ? "Chrome で read.amazon.co.jp/notebook を開き、本を選んでページを全選択→コピーし、ここに貼り付けて「保存してAI判定を依頼」。Kindle アプリの「共有」で来た文を貼ってもよい。書名の確認画面が出ます。"
+        ? "Chrome で read.amazon.co.jp/notebook を開き、本を選んでページを全選択→コピーし、「クリップボードから読む」を押す(長い本はこちらが確実)。貼り付けて「保存してAI判定を依頼」でもよい。Kindle アプリの「共有」で来た文を貼ってもよい。書名の確認画面が出ます。"
         : "文章はすぐGitHubの_inboxに保存されます(電波がなければ端末に貯めて後で自動送信)。分類はClaudeが後から行います。";
+  $("#btn-clip").hidden = captureKind !== "kindle";
   if (captureKind === "kindle") $("#capture-text").placeholder = "Kindle ノートブックのコピー、または共有されたハイライトを貼り付け";
   else $("#capture-text").placeholder = "音声入力(キーボードのマイク)またはテキストで吹き込む";
 });
