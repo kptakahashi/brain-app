@@ -425,6 +425,9 @@ async function listTasks() {
 // ---------------------------------------------------------------- タブ
 function switchView(v) {
   view = v;
+  // 引き出しは全画面。ヘッダーとタブを隠し、下の「メニュー」でタブを出す
+  document.body.classList.toggle("dr-immersive", v === "drawer");
+  document.body.classList.remove("dr-tabs");
   $$("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
   $$(".view").forEach((el) => (el.hidden = el.id !== "view-" + v));
   refresh();
@@ -438,7 +441,7 @@ async function refresh() {
     else if (view === "train") renderTrainHome();
     else if (view === "learn") await renderLearn();
     else if (view === "think") await renderThink();
-    else if (view === "drawer") await renderDrawer();
+    else if (view === "drawer") await renderDrawer({ reload: true });
     else if (view === "explore") await renderExplore();
   } catch {}
 }
@@ -1163,10 +1166,12 @@ async function renderThink() {
 
 // ---------------------------------------------------------------- 引き出し(フレームを引き出し→箱→カードで見る)
 // データは _AI_DIGEST.md(大分類=引き出し、中分類=箱、メインのフレーム=カード)。パスはリポジトリの一覧で引く。
-const DRAWER_COLORS = { "問題解決": "#e0a458", "認知・意思決定": "#7fb7be", "競争戦略": "#e07a7a", "組織": "#8fb573", "リーダーシップ": "#b99ad6", "コミュニケーション": "#7ea7dc" };
+// 図は vault/メモ/00_assets/concept/<名前>.svg(無ければ仮の記号)。開くたびに GitHub の最新を読み直す。
+const DRAWER_COLORS = { "問題解決": "#c8892f", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
 const slideCache = {};
+const figCache = {};
 
 /** _AI_DIGEST.md を [{name, desc, color, boxes:[{name, cards:[{word, tag, summary}]}]}] にする */
 function parseDigest(md) {
@@ -1185,44 +1190,94 @@ function parseDigest(md) {
 }
 
 /** ファイル名「A 顧客：セグメンテーション.md」→ 名前「セグメンテーション」 */
-const frameKey = (file) => file.replace(/\.md$/, "").replace(/^[A-Z] /, "").split("：").pop();
+const frameKey = (file) => file.replace(/\.(md|svg)$/, "").replace(/^[A-Z] /, "").split("：").pop();
 
 async function loadDrawerData() {
-  try {
-    const [f, tree] = await Promise.all([GH.getFile(`${P.vault}/00_索引/_AI_DIGEST.md`), GH.getTree()]);
-    const paths = {};
-    for (const t of tree) {
-      if (t.type !== "blob" || !/^vault\/メモ\/[1-6]0_[^/]+\/[1-8]_[^/]+\/[^/]+\.md$/.test(t.path)) continue;
-      paths[frameKey(t.path.split("/").pop())] = t.path;
-    }
-    const data = parseDigest(f ? f.text : "");
-    for (const d of data) for (const b of d.boxes) for (const c of b.cards) c.path = paths[c.word] || "";
-    await DB.set("drawerData", data);
-    return data;
-  } catch {
-    return (await DB.get("drawerData")) || [];
+  const [f, tree] = await Promise.all([GH.getFile(`${P.vault}/00_索引/_AI_DIGEST.md`), GH.getTree()]);
+  const paths = {}, figs = {};
+  for (const t of tree) {
+    if (t.type !== "blob") continue;
+    if (/^vault\/メモ\/[1-6]0_[^/]+\/[1-8]_[^/]+\/[^/]+\.md$/.test(t.path)) paths[frameKey(t.path.split("/").pop())] = t.path;
+    else if (t.path.startsWith(`${P.vault}/00_assets/concept/`) && t.path.endsWith(".svg")) figs[frameKey(t.path.split("/").pop())] = { path: t.path, sha: t.sha };
   }
+  const data = parseDigest(f ? f.text : "");
+  for (const d of data) for (const b of d.boxes) for (const c of b.cards) { c.path = paths[c.word] || ""; c.fig = figs[c.word] || null; }
+  await DB.set("drawerData", data);
+  return data;
 }
 
-/** 図の仮置き(フレームごとの図ができるまで)。名前から2軸・流れ・曲線・輪のどれかを当てる */
-function frameGlyph(word, color, size) {
+/** 図の仮置き(concept/<名前>.svg が無いとき)。名前から2軸・流れ・曲線・輪のどれかを当てる */
+function frameGlyph(word) {
   const k = /マトリクス|4問|4タイプ|4類型|ポジショニング|セグメンテーション|分析|パレット|×/.test(word) ? "m"
     : /プロセス|ステップ|5問|順位|ピラミッド|運動|パターン|OARR|ツリー|階層/.test(word) ? "f"
     : /曲線|カーブ|サイクル|理論|仮説|外部性/.test(word) ? "c" : "o";
   const body = {
-    m: '<rect x="6" y="6" width="52" height="52" rx="4"/><path d="M32 6v52M6 32h52"/><circle cx="45" cy="19" r="5" class="dot"/>',
-    f: '<circle cx="10" cy="32" r="6"/><circle cx="32" cy="32" r="6"/><circle cx="54" cy="32" r="6" class="dot"/><path d="M16 32h10M38 32h10"/>',
-    c: '<path d="M6 56C20 54 26 12 58 8M6 58h52M6 6v52"/>',
-    o: '<circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="12"/><circle cx="32" cy="8" r="4" class="dot"/>',
+    m: '<rect class="ink" x="40" y="10" width="240" height="180" rx="6"/><path class="ink" d="M160 10v180M40 100h240"/><circle class="accf" cx="220" cy="55" r="14"/>',
+    f: '<circle class="ink" cx="60" cy="100" r="22"/><circle class="ink" cx="160" cy="100" r="22"/><circle class="accf" cx="260" cy="100" r="22"/><path class="ink" d="M82 100h56M182 100h56"/>',
+    c: '<path class="acc" d="M50 170C110 165 140 40 280 30"/><path class="ink" d="M40 180h250M40 20v160"/>',
+    o: '<circle class="ink" cx="160" cy="100" r="80"/><circle class="ink" cx="160" cy="100" r="40"/><circle class="accf" cx="160" cy="20" r="12"/>',
   }[k];
-  return `<svg class="dr-glyph" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="--c:${esc(color)}">${body}</svg>`;
+  return `<svg class="dr-fig" viewBox="0 0 320 200" aria-hidden="true">${body}</svg>`;
 }
 
-async function renderDrawer() {
+/** vault の SVG を安全な要素だけに絞って取り込む(スクリプト・外部参照・style・イベント属性を捨てる) */
+const SVG_OK = new Set(["svg", "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text", "tspan", "marker", "defs", "title"]);
+function cleanSvg(text) {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const root = doc.documentElement;
+  if (!root || root.nodeName !== "svg" || doc.querySelector("parsererror")) return null;
+  const walk = (el) => {
+    for (const ch of [...el.children]) {
+      if (!SVG_OK.has(ch.nodeName)) { ch.remove(); continue; }
+      walk(ch);
+    }
+    for (const a of [...el.attributes]) {
+      const n = a.name.toLowerCase();
+      if (n.startsWith("on") || n === "style" || n.includes("href") || (/url\(/i.test(a.value) && !/^url\(#[\w-]+\)$/.test(a.value.trim()))) el.removeAttribute(a.name);
+    }
+  };
+  walk(root);
+  root.removeAttribute("width");
+  root.removeAttribute("height");
+  root.setAttribute("class", "dr-fig");
+  root.setAttribute("aria-hidden", "true");
+  return root;
+}
+
+/** 画面にある図の置き場(data-fig)へ、concept の SVG を差し込む。sha で端末に覚えておく */
+async function fillFigures(root) {
+  for (const slot of root.querySelectorAll("[data-fig]")) {
+    const path = slot.dataset.fig, sha = slot.dataset.sha;
+    try {
+      let text = figCache[sha] || (await DB.get("fig:" + sha));
+      if (!text) {
+        const f = await GH.getFile(path);
+        text = f ? f.text : "";
+        if (text) await DB.set("fig:" + sha, text);
+      }
+      figCache[sha] = text;
+      const svg = text && cleanSvg(text);
+      if (svg && slot.isConnected) slot.replaceChildren(document.importNode(svg, true));
+    } catch {}
+  }
+}
+
+const figSlot = (c) => (c.fig ? `<span class="dr-figbox" data-fig="${esc(c.fig.path)}" data-sha="${esc(c.fig.sha)}">${frameGlyph(c.word)}</span>` : `<span class="dr-figbox">${frameGlyph(c.word)}</span>`);
+
+async function renderDrawer(opts = {}) {
   const root = $("#drawer-root");
-  if (!drawerData) {
-    root.innerHTML = `<div class="dr-loading"><span class="spinner"></span>引き出しを用意しています…</div>`;
-    drawerData = await loadDrawerData();
+  if (!drawerData) drawerData = await DB.get("drawerData");
+  if (!drawerData || opts.reload) {
+    // 開くたびに最新を読む。手元にあれば先に出し、届いたら差し替える
+    const p = loadDrawerData().then((data) => {
+      const changed = JSON.stringify(data) !== JSON.stringify(drawerData);
+      drawerData = data;
+      if (changed && view === "drawer") renderDrawer();
+    }).catch(() => { if (!drawerData) { drawerData = []; renderDrawer(); } });
+    if (!drawerData) {
+      root.innerHTML = `<div class="dr-room-in"><div class="dr-loading"><span class="spinner"></span>書斎の鍵を開けています…</div></div>`;
+      return p;
+    }
   }
   const { d, b, c } = drawerAt;
   const D = drawerData.find((x) => x.name === d);
@@ -1232,50 +1287,62 @@ async function renderDrawer() {
   if (!drawerData.length) {
     html = `<div class="dr-loading">引き出しの中身を読めませんでした(オフラインの可能性)</div>`;
   } else if (C) {
-    html = `<button class="dr-back" data-action="dr-go" data-to="box">← ${esc(B.name)}の箱に戻す</button>
-      <article class="dr-big" style="--c:${esc(D.color)}">
-        <span class="dr-crumb">${esc(D.name)} ・ ${esc(B.name)}${C.tag ? " ・ " + esc(C.tag) : ""}</span>
+    html = `<button class="dr-back" data-action="dr-go" data-to="box">← ${esc(B.name)}の仕切りに戻す</button>
+      <article class="dr-index dr-big" style="--c:${esc(D.color)}">
+        <span class="dr-crumb">No.${drawerData.indexOf(D) + 1} ${esc(D.name)} ／ ${esc(B.name)}${C.tag ? " ／ " + esc(C.tag) : ""}</span>
         <h2 class="dr-word">${esc(C.word)}</h2>
-        <div class="dr-visual" id="dr-visual">${frameGlyph(C.word, D.color, 150)}</div>
+        <div class="dr-visual" id="dr-visual">${figSlot(C)}</div>
         <p class="dr-summary">${esc(C.summary)}</p>
         <div class="dr-actions">
-          <button class="dr-listen" disabled><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>2人の掛け合いで聞く(準備中)</button>
+          <button class="dr-listen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>2人の掛け合いで聞く(準備中)</button>
           ${C.path ? `<button class="dr-read" data-action="open-note" data-path="${esc(C.path)}">本文を読む</button>` : ""}
         </div>
+        <span class="dr-hole" aria-hidden="true"></span>
       </article>`;
   } else if (B) {
-    html = `<button class="dr-back" data-action="dr-go" data-to="drawer">← ${esc(D.name)}に戻る</button>
-      <p class="dr-kicker">${esc(D.name)} ・ 箱</p><h2 class="dr-title">${esc(B.name)}</h2>
+    html = `<button class="dr-back" data-action="dr-go" data-to="drawer">← ${esc(D.name)}の引き出しに戻る</button>
+      <p class="dr-kicker">No.${drawerData.indexOf(D) + 1} ${esc(D.name)} ／ 仕切り</p><h2 class="dr-title">${esc(B.name)}</h2>
       <div class="dr-cards">${B.cards
-        .map((x, i) => `<button class="dr-card" data-action="dr-card" data-i="${i}" style="--c:${esc(D.color)};animation-delay:${(i * 0.07).toFixed(2)}s">
-          <span class="dr-tag">${esc(x.tag)}</span>${frameGlyph(x.word, D.color, 60)}<span class="dr-cword">${esc(x.word)}</span></button>`)
+        .map((x, i) => `<button class="dr-index dr-card" data-action="dr-card" data-i="${i}" style="--c:${esc(D.color)};animation-delay:${(i * 0.07).toFixed(2)}s">
+          <span class="dr-tag">${esc(x.tag)}</span>${figSlot(x)}<span class="dr-cword">${esc(x.word)}</span></button>`)
         .join("")}</div>`;
   } else if (D) {
-    html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しを閉じる</button>
-      <div class="dr-pulled" style="--c:${esc(D.color)}">
-        <div class="dr-pulled-head"><span class="dr-plate dr-plate-lg">${esc(D.name)}</span><span class="dr-lamp"></span></div>
+    html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しを閉める</button>
+      <div class="dr-tray" style="--c:${esc(D.color)}">
+        <div class="dr-tray-front">
+          <span class="dr-holder"><span class="dr-label"><small>No.${drawerData.indexOf(D) + 1}</small>${esc(D.name)}</span></span>
+          <span class="dr-pull"></span>
+        </div>
         <p class="dr-desc">${esc(D.desc)}</p>
         <div class="dr-inside">${D.boxes
-          .map((x, i) => `<button class="dr-box" data-action="dr-box" data-name="${esc(x.name)}" style="animation-delay:${(0.35 + i * 0.12).toFixed(2)}s">
-            <span><small>箱 ${i + 1}</small><b>${esc(x.name)}</b></span><span class="dr-count">${x.cards.length}話</span></button>`)
+          .map((x, i) => `<button class="dr-guide" data-action="dr-box" data-name="${esc(x.name)}" style="animation-delay:${(0.35 + i * 0.12).toFixed(2)}s">
+            <span class="dr-guide-tab">${esc(x.name)}</span><span class="dr-guide-body"><small>仕切り ${i + 1}</small><span class="dr-count">${x.cards.length}枚</span></span></button>`)
           .join("")}</div>
       </div>`;
   } else {
-    html = `<p class="dr-kicker">BRAIN ・ 思考の書斎</p><h2 class="dr-hero">今日は、どの引き出しを<br>開けますか</h2>
-      <div class="dr-cabinet">${drawerData
-        .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.4).toFixed(1)}s" aria-label="${esc(x.name)}の引き出しを開ける">
-          <span class="dr-front"><span class="dr-plate">${esc(x.name)}</span><span class="dr-handle"></span><small>${x.boxes.reduce((s, y) => s + y.cards.length, 0)}枚のコンセプト</small></span></button>`)
-        .join("")}</div>
-      <p class="dr-hint">引き出しをタップすると開きます</p>`;
+    html = `<p class="dr-kicker">THE CONSULTANT'S CABINET</p>
+      <h2 class="dr-hero">伝説のコンサルタントの<br>頭の中、拝見。</h2>
+      <div class="dr-cabinet">
+        <div class="dr-plaque">取扱注意 ・ 開けると思考が増えます</div>
+        <div class="dr-grid">${drawerData
+          .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.08).toFixed(2)}s" aria-label="${esc(x.name)}の引き出しを開ける">
+            <span class="dr-holder"><span class="dr-label"><small>No.${i + 1}</small>${esc(x.name)}</span></span>
+            <span class="dr-pull"></span>
+            <span class="dr-meta">${x.boxes.reduce((s, y) => s + y.cards.length, 0)} cards</span></button>`)
+          .join("")}</div>
+        <div class="dr-legs" aria-hidden="true"><i></i><i></i></div>
+      </div>
+      <p class="dr-hint">気になる引き出しを、どうぞ。</p>`;
   }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  root.innerHTML = `<div class="dr-sparks" aria-hidden="true">${"<i></i>".repeat(10)}</div><div class="dr-stage">${html}</div>`;
+  root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>
+    <button class="dr-menu" data-action="dr-menu" aria-label="ほかのタブを出す"><span></span>メニュー</button>`;
   root.scrollTop = 0;
-  window.scrollTo(0, 0);
-  if (C && C.path) showFrameSlide(C.path);
+  fillFigures(root);
+  if (C && C.path && !C.fig) showFrameSlide(C.path);
 }
 
-/** ノートに pptx_slide があれば、そのスライド画像を図の代わりに出す */
+/** concept の図が無いノートで pptx_slide があれば、そのスライド画像を出す */
 async function showFrameSlide(path) {
   try {
     let url = slideCache[path];
@@ -1584,6 +1651,7 @@ document.addEventListener("click", async (ev) => {
   }
 
   else if (a === "open-note") openNote(el.dataset.path);
+  else if (a === "dr-menu") document.body.classList.toggle("dr-tabs");
   else if (a === "dr-open") { Object.assign(drawerAt, { d: el.dataset.name, b: null, c: null }); renderDrawer(); }
   else if (a === "dr-box") { Object.assign(drawerAt, { b: el.dataset.name, c: null }); renderDrawer(); }
   else if (a === "dr-card") { drawerAt.c = Number(el.dataset.i); renderDrawer(); }
