@@ -438,6 +438,7 @@ async function refresh() {
     else if (view === "train") renderTrainHome();
     else if (view === "learn") await renderLearn();
     else if (view === "think") await renderThink();
+    else if (view === "drawer") await renderDrawer();
     else if (view === "explore") await renderExplore();
   } catch {}
 }
@@ -1160,6 +1161,145 @@ async function renderThink() {
       .join("") || EMPTY("まだセッションはありません。");
 }
 
+// ---------------------------------------------------------------- 引き出し(フレームを引き出し→箱→カードで見る)
+// データは _AI_DIGEST.md(大分類=引き出し、中分類=箱、メインのフレーム=カード)。パスはリポジトリの一覧で引く。
+const DRAWER_COLORS = { "問題解決": "#e0a458", "認知・意思決定": "#7fb7be", "競争戦略": "#e07a7a", "組織": "#8fb573", "リーダーシップ": "#b99ad6", "コミュニケーション": "#7ea7dc" };
+let drawerData = null;
+const drawerAt = { d: null, b: null, c: null };
+const slideCache = {};
+
+/** _AI_DIGEST.md を [{name, desc, color, boxes:[{name, cards:[{word, tag, summary}]}]}] にする */
+function parseDigest(md) {
+  const out = [];
+  let d = null, b = null;
+  for (const line of md.split(/\r?\n/)) {
+    const h2 = line.match(/^## (.+?) — (.+)$/);
+    if (h2) { d = DRAWER_COLORS[h2[1]] ? { name: h2[1], desc: h2[2], color: DRAWER_COLORS[h2[1]], boxes: [] } : null; if (d) out.push(d); b = null; continue; }
+    if (!d) continue;
+    const h3 = line.match(/^### (.+)$/);
+    if (h3) { b = /^参考/.test(h3[1]) ? null : { name: h3[1], cards: [] }; if (b) d.boxes.push(b); continue; }
+    const it = b && line.match(/^- (?:\*\*(.+?)\*\* )?\[\[([^\]|]+)\]\]\s*\|\s*(.+)$/);
+    if (it) b.cards.push({ tag: it[1] || "", word: it[2], summary: it[3] });
+  }
+  return out.filter((x) => x.boxes.length);
+}
+
+/** ファイル名「A 顧客：セグメンテーション.md」→ 名前「セグメンテーション」 */
+const frameKey = (file) => file.replace(/\.md$/, "").replace(/^[A-Z] /, "").split("：").pop();
+
+async function loadDrawerData() {
+  try {
+    const [f, tree] = await Promise.all([GH.getFile(`${P.vault}/00_索引/_AI_DIGEST.md`), GH.getTree()]);
+    const paths = {};
+    for (const t of tree) {
+      if (t.type !== "blob" || !/^vault\/メモ\/[1-6]0_[^/]+\/[1-8]_[^/]+\/[^/]+\.md$/.test(t.path)) continue;
+      paths[frameKey(t.path.split("/").pop())] = t.path;
+    }
+    const data = parseDigest(f ? f.text : "");
+    for (const d of data) for (const b of d.boxes) for (const c of b.cards) c.path = paths[c.word] || "";
+    await DB.set("drawerData", data);
+    return data;
+  } catch {
+    return (await DB.get("drawerData")) || [];
+  }
+}
+
+/** 図の仮置き(フレームごとの図ができるまで)。名前から2軸・流れ・曲線・輪のどれかを当てる */
+function frameGlyph(word, color, size) {
+  const k = /マトリクス|4問|4タイプ|4類型|ポジショニング|セグメンテーション|分析|パレット|×/.test(word) ? "m"
+    : /プロセス|ステップ|5問|順位|ピラミッド|運動|パターン|OARR|ツリー|階層/.test(word) ? "f"
+    : /曲線|カーブ|サイクル|理論|仮説|外部性/.test(word) ? "c" : "o";
+  const body = {
+    m: '<rect x="6" y="6" width="52" height="52" rx="4"/><path d="M32 6v52M6 32h52"/><circle cx="45" cy="19" r="5" class="dot"/>',
+    f: '<circle cx="10" cy="32" r="6"/><circle cx="32" cy="32" r="6"/><circle cx="54" cy="32" r="6" class="dot"/><path d="M16 32h10M38 32h10"/>',
+    c: '<path d="M6 56C20 54 26 12 58 8M6 58h52M6 6v52"/>',
+    o: '<circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="12"/><circle cx="32" cy="8" r="4" class="dot"/>',
+  }[k];
+  return `<svg class="dr-glyph" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="--c:${esc(color)}">${body}</svg>`;
+}
+
+async function renderDrawer() {
+  const root = $("#drawer-root");
+  if (!drawerData) {
+    root.innerHTML = `<div class="dr-loading"><span class="spinner"></span>引き出しを用意しています…</div>`;
+    drawerData = await loadDrawerData();
+  }
+  const { d, b, c } = drawerAt;
+  const D = drawerData.find((x) => x.name === d);
+  const B = D && D.boxes.find((x) => x.name === b);
+  const C = B && c !== null ? B.cards[c] : null;
+  let html;
+  if (!drawerData.length) {
+    html = `<div class="dr-loading">引き出しの中身を読めませんでした(オフラインの可能性)</div>`;
+  } else if (C) {
+    html = `<button class="dr-back" data-action="dr-go" data-to="box">← ${esc(B.name)}の箱に戻す</button>
+      <article class="dr-big" style="--c:${esc(D.color)}">
+        <span class="dr-crumb">${esc(D.name)} ・ ${esc(B.name)}${C.tag ? " ・ " + esc(C.tag) : ""}</span>
+        <h2 class="dr-word">${esc(C.word)}</h2>
+        <div class="dr-visual" id="dr-visual">${frameGlyph(C.word, D.color, 150)}</div>
+        <p class="dr-summary">${esc(C.summary)}</p>
+        <div class="dr-actions">
+          <button class="dr-listen" disabled><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>2人の掛け合いで聞く(準備中)</button>
+          ${C.path ? `<button class="dr-read" data-action="open-note" data-path="${esc(C.path)}">本文を読む</button>` : ""}
+        </div>
+      </article>`;
+  } else if (B) {
+    html = `<button class="dr-back" data-action="dr-go" data-to="drawer">← ${esc(D.name)}に戻る</button>
+      <p class="dr-kicker">${esc(D.name)} ・ 箱</p><h2 class="dr-title">${esc(B.name)}</h2>
+      <div class="dr-cards">${B.cards
+        .map((x, i) => `<button class="dr-card" data-action="dr-card" data-i="${i}" style="--c:${esc(D.color)};animation-delay:${(i * 0.07).toFixed(2)}s">
+          <span class="dr-tag">${esc(x.tag)}</span>${frameGlyph(x.word, D.color, 60)}<span class="dr-cword">${esc(x.word)}</span></button>`)
+        .join("")}</div>`;
+  } else if (D) {
+    html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しを閉じる</button>
+      <div class="dr-pulled" style="--c:${esc(D.color)}">
+        <div class="dr-pulled-head"><span class="dr-plate dr-plate-lg">${esc(D.name)}</span><span class="dr-lamp"></span></div>
+        <p class="dr-desc">${esc(D.desc)}</p>
+        <div class="dr-inside">${D.boxes
+          .map((x, i) => `<button class="dr-box" data-action="dr-box" data-name="${esc(x.name)}" style="animation-delay:${(0.35 + i * 0.12).toFixed(2)}s">
+            <span><small>箱 ${i + 1}</small><b>${esc(x.name)}</b></span><span class="dr-count">${x.cards.length}話</span></button>`)
+          .join("")}</div>
+      </div>`;
+  } else {
+    html = `<p class="dr-kicker">BRAIN ・ 思考の書斎</p><h2 class="dr-hero">今日は、どの引き出しを<br>開けますか</h2>
+      <div class="dr-cabinet">${drawerData
+        .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.4).toFixed(1)}s" aria-label="${esc(x.name)}の引き出しを開ける">
+          <span class="dr-front"><span class="dr-plate">${esc(x.name)}</span><span class="dr-handle"></span><small>${x.boxes.reduce((s, y) => s + y.cards.length, 0)}枚のコンセプト</small></span></button>`)
+        .join("")}</div>
+      <p class="dr-hint">引き出しをタップすると開きます</p>`;
+  }
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
+  root.innerHTML = `<div class="dr-sparks" aria-hidden="true">${"<i></i>".repeat(10)}</div><div class="dr-stage">${html}</div>`;
+  root.scrollTop = 0;
+  window.scrollTo(0, 0);
+  if (C && C.path) showFrameSlide(C.path);
+}
+
+/** ノートに pptx_slide があれば、そのスライド画像を図の代わりに出す */
+async function showFrameSlide(path) {
+  try {
+    let url = slideCache[path];
+    if (url === undefined) {
+      const f = await GH.getFile(path);
+      const m = f && f.text.match(/^pptx_slide:\s*(\d+)/m);
+      url = "";
+      if (m) {
+        const blob = await GH.getBlob(`${P.vault}/00_assets/pptx/slide_${m[1].padStart(3, "0")}.png`);
+        url = URL.createObjectURL(blob);
+      }
+      slideCache[path] = url;
+    }
+    const box = $("#dr-visual");
+    if (url && box) {
+      const img = new Image();
+      img.alt = "";
+      img.className = "dr-slide";
+      img.src = url;
+      box.replaceChildren(img);
+    }
+  } catch {}
+}
+
 // ---------------------------------------------------------------- ノート表示
 function mdToHtml(md) {
   let fm = "";
@@ -1444,6 +1584,16 @@ document.addEventListener("click", async (ev) => {
   }
 
   else if (a === "open-note") openNote(el.dataset.path);
+  else if (a === "dr-open") { Object.assign(drawerAt, { d: el.dataset.name, b: null, c: null }); renderDrawer(); }
+  else if (a === "dr-box") { Object.assign(drawerAt, { b: el.dataset.name, c: null }); renderDrawer(); }
+  else if (a === "dr-card") { drawerAt.c = Number(el.dataset.i); renderDrawer(); }
+  else if (a === "dr-go") {
+    const to = el.dataset.to;
+    if (to === "home") Object.assign(drawerAt, { d: null, b: null, c: null });
+    else if (to === "drawer") Object.assign(drawerAt, { b: null, c: null });
+    else drawerAt.c = null;
+    renderDrawer();
+  }
   else if (a === "modal-close") $("#modal").hidden = true;
 });
 
