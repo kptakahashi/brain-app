@@ -1320,10 +1320,9 @@ async function renderDrawer(opts = {}) {
           .join("")}</div>
       </div>`;
   } else {
-    html = `<p class="dr-kicker">THE CONSULTANT'S CABINET</p>
-      <h2 class="dr-hero">伝説のコンサルタントの<br>頭の中、拝見。</h2>
+    html = `<p class="dr-kicker">FRAMEWORKS</p>
+      <h2 class="dr-hero">思考の引き出し</h2>
       <div class="dr-cabinet">
-        <div class="dr-plaque">取扱注意 ・ 開けると思考が増えます</div>
         <div class="dr-grid">${drawerData
           .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.08).toFixed(2)}s" aria-label="${esc(x.name)}の引き出しを開ける">
             <span class="dr-holder"><span class="dr-label"><small>No.${i + 1}</small>${esc(x.name)}</span></span>

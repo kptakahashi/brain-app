@@ -450,7 +450,7 @@ body.dr-immersive #player { display: none !important; }
 :where(.dr-room) button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; border: 0; background: none; }
 .dr-loading { padding: 120px 0; text-align: center; color: #b8a888; }
 .dr-kicker { margin: 0; font-size: 11px; letter-spacing: .32em; color: #c9a45c; }
-.dr-hero, .dr-title, .dr-word, .dr-label, .dr-cword, .dr-guide-tab, .dr-plaque { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; }
+.dr-hero, .dr-title, .dr-word, .dr-label, .dr-cword, .dr-guide-tab { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; }
 .dr-hero { margin: 0; font-size: 27px; line-height: 1.4; color: #f6ecd6; }
 .dr-title { margin: 0; font-size: 26px; color: #f6ecd6; }
 .dr-hint { margin: 4px 0 0; font-size: 12px; color: #b8a888; text-align: center; font-style: italic; }
@@ -459,8 +459,6 @@ body.dr-immersive #player { display: none !important; }
   background: repeating-linear-gradient(100deg, rgba(0,0,0,.05) 0 3px, rgba(255,255,255,.015) 3px 7px, rgba(0,0,0,.03) 7px 13px), linear-gradient(180deg, #4a2c19, #2f1b0f);
   box-shadow: 0 34px 50px -20px rgba(0,0,0,.8), inset 0 2px 0 rgba(255,255,255,.10), inset 0 -3px 0 rgba(0,0,0,.4); }
 .dr-cabinet::before { content: ""; position: absolute; left: -8px; right: -8px; top: -10px; height: 12px; border-radius: 4px; background: linear-gradient(180deg, #5a3720, #3a2213); box-shadow: 0 3px 6px rgba(0,0,0,.5); }
-.dr-plaque { margin: 2px auto 14px; width: max-content; max-width: 100%; font-size: 11px; letter-spacing: .12em; color: #2b1d0e; padding: 4px 12px; border-radius: 3px;
-  background: linear-gradient(180deg, #e8c983, #b8893d); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 2px rgba(0,0,0,.6); }
 .dr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .dr-legs { position: absolute; left: 0; right: 0; bottom: -46px; height: 46px; pointer-events: none; }
 .dr-legs i { position: absolute; bottom: 0; width: 10px; height: 46px; background: linear-gradient(90deg, #2a180c, #4a2c19); clip-path: polygon(0 0, 100% 0, 75% 100%, 25% 100%); }
