@@ -1170,6 +1170,47 @@ async function renderThink() {
 const DRAWER_COLORS = { "問題解決": "#c8892f", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
+
+/** 語の途中で改行しないよう、文字の種類(カタカナ・漢字・英数)の続きを折り返さない塊(span.ph)にする。ひらがなや記号は前の塊につなげる */
+function phrase(text) {
+  const kind = (ch) => (/\s/.test(ch) ? "sp" : /[゠-ヿ]/.test(ch) ? "kana" : /[一-鿿々]/.test(ch) ? "kanji" : /[0-9]/.test(ch) ? "num" : /[A-Za-z]/.test(ch) ? "latin" : "glue");
+  const chunks = [];
+  let lastKind = "sp";
+  for (const ch of String(text || "")) {
+    const k = kind(ch);
+    // 数字で始まる塊は「8の字運動」「3形式」のように後ろの数文字とまとめる
+    if (k === "sp") chunks.push(" ");
+    else if (lastKind !== "sp" && (k === "glue" || k === lastKind || (/^[0-9]/.test(chunks[chunks.length - 1]) && chunks[chunks.length - 1].length < 6))) chunks[chunks.length - 1] += ch;
+    else chunks.push(ch);
+    lastKind = k;
+  }
+  // 長いカタカナ語は、よく付く語尾の前でだけ折り返せるようにする(アイゼンハワー|マトリクス)
+  const tail = /^(.{2,}?)(マトリクス|ツリー|プランニング|カーブ|モデル|プロセス|オプション|ライフサイクル|ポジショニング|マネジメント|パレット|コスト|マップ)$/;
+  return chunks
+    .flatMap((c) => (c.length > 7 && tail.test(c) ? c.match(tail).slice(1) : [c]))
+    .map((c) => (c === " " ? " " : `<span class="ph">${esc(c)}</span>`))
+    .join("");
+}
+/** 塊が枠からはみ出す見出しは、収まるまで字を小さくする */
+function fitText(root) {
+  for (const el of root.querySelectorAll(".dr-fit")) {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && size > 10) el.style.fontSize = (size -= 1) + "px";
+  }
+}
+/** 引き出しの中を移る。端末の「戻る」で1つ前に戻れるよう履歴に積む */
+function drawerGo(next) {
+  Object.assign(drawerAt, next);
+  history.pushState({ dr: { ...drawerAt } }, "");
+  renderDrawer();
+}
+window.addEventListener("popstate", (e) => {
+  if (!$("#modal").hidden) { $("#modal").hidden = true; return; }
+  if (view !== "drawer") return;
+  const st = e.state && e.state.dr;
+  Object.assign(drawerAt, st || { d: null, b: null, c: null });
+  renderDrawer();
+});
 const slideCache = {};
 const figCache = {};
 
@@ -1281,31 +1322,24 @@ async function renderDrawer(opts = {}) {
   }
   const { d, b, c } = drawerAt;
   const D = drawerData.find((x) => x.name === d);
-  const B = D && D.boxes.find((x) => x.name === b);
+  const B = D && b ? D.boxes.find((x) => x.name === b) : null;
   const C = B && c !== null ? B.cards[c] : null;
   let html;
   if (!drawerData.length) {
     html = `<div class="dr-loading">引き出しの中身を読めませんでした(オフラインの可能性)</div>`;
   } else if (C) {
-    html = `<button class="dr-back" data-action="dr-go" data-to="box">← ${esc(B.name)}の仕切りに戻す</button>
+    html = `<button class="dr-back" data-action="dr-go">← ${esc(D.name)}の引き出しに戻る</button>
       <article class="dr-index dr-big" style="--c:${esc(D.color)}">
-        <span class="dr-crumb">No.${drawerData.indexOf(D) + 1} ${esc(D.name)} ／ ${esc(B.name)}${C.tag ? " ／ " + esc(C.tag) : ""}</span>
-        <h2 class="dr-word">${esc(C.word)}</h2>
+        <span class="dr-crumb">${esc(D.name)} ／ ${esc(B.name)}</span>
+        ${C.tag ? `<span class="dr-tag">${esc(C.tag)}</span>` : ""}
+        <h2 class="dr-word dr-fit">${phrase(C.word)}</h2>
         <div class="dr-visual" id="dr-visual">${figSlot(C)}</div>
         <p class="dr-summary">${esc(C.summary)}</p>
         <div class="dr-actions">
-          <button class="dr-listen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>2人の掛け合いで聞く(準備中)</button>
+          <button class="dr-listen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>音声解説(準備中)</button>
           ${C.path ? `<button class="dr-read" data-action="open-note" data-path="${esc(C.path)}">本文を読む</button>` : ""}
         </div>
-        <span class="dr-hole" aria-hidden="true"></span>
       </article>`;
-  } else if (B) {
-    html = `<button class="dr-back" data-action="dr-go" data-to="drawer">← ${esc(D.name)}の引き出しに戻る</button>
-      <p class="dr-kicker">No.${drawerData.indexOf(D) + 1} ${esc(D.name)} ／ 仕切り</p><h2 class="dr-title">${esc(B.name)}</h2>
-      <div class="dr-cards">${B.cards
-        .map((x, i) => `<button class="dr-index dr-card" data-action="dr-card" data-i="${i}" style="--c:${esc(D.color)};animation-delay:${(i * 0.07).toFixed(2)}s">
-          <span class="dr-tag">${esc(x.tag)}</span>${figSlot(x)}<span class="dr-cword">${esc(x.word)}</span></button>`)
-        .join("")}</div>`;
   } else if (D) {
     html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しを閉める</button>
       <div class="dr-tray" style="--c:${esc(D.color)}">
@@ -1315,8 +1349,11 @@ async function renderDrawer(opts = {}) {
         </div>
         <p class="dr-desc">${esc(D.desc)}</p>
         <div class="dr-inside">${D.boxes
-          .map((x, i) => `<button class="dr-guide" data-action="dr-box" data-name="${esc(x.name)}" style="animation-delay:${(0.35 + i * 0.12).toFixed(2)}s">
-            <span class="dr-guide-tab">${esc(x.name)}</span><span class="dr-guide-body"><small>仕切り ${i + 1}</small><span class="dr-count">${x.cards.length}枚</span></span></button>`)
+          .map((x) => `<section class="dr-sec"><h3 class="dr-sec-h">${phrase(x.name)}<small>${x.cards.length}</small></h3>
+            <div class="dr-cards">${x.cards
+              .map((y, i) => `<button class="dr-index dr-card" data-action="dr-card" data-b="${esc(x.name)}" data-i="${i}" style="animation-delay:${(0.3 + i * 0.06).toFixed(2)}s">
+                ${y.tag ? `<span class="dr-tag">${esc(y.tag)}</span>` : ""}${figSlot(y)}<span class="dr-cword dr-fit">${phrase(y.word)}</span></button>`)
+              .join("")}</div></section>`)
           .join("")}</div>
       </div>`;
   } else {
@@ -1337,6 +1374,7 @@ async function renderDrawer(opts = {}) {
   root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>
     <button class="dr-menu" data-action="dr-menu" aria-label="ほかのタブを出す"><span></span>メニュー</button>`;
   root.scrollTop = 0;
+  fitText(root);
   fillFigures(root);
   if (C && C.path && !C.fig) showFrameSlide(C.path);
 }
@@ -1407,6 +1445,7 @@ async function openNote(path) {
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
     $("#modal-body").innerHTML = mdToHtml(f.text);
     $("#modal").hidden = false;
+    history.pushState({ ...(history.state || {}), note: true }, "");
   } catch (e) {
     toast(e.message);
   }
@@ -1651,16 +1690,13 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "open-note") openNote(el.dataset.path);
   else if (a === "dr-menu") document.body.classList.toggle("dr-tabs");
-  else if (a === "dr-open") { Object.assign(drawerAt, { d: el.dataset.name, b: null, c: null }); renderDrawer(); }
-  else if (a === "dr-box") { Object.assign(drawerAt, { b: el.dataset.name, c: null }); renderDrawer(); }
-  else if (a === "dr-card") { drawerAt.c = Number(el.dataset.i); renderDrawer(); }
+  else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
+  else if (a === "dr-card") drawerGo({ b: el.dataset.b, c: Number(el.dataset.i) });
   else if (a === "dr-go") {
-    const to = el.dataset.to;
-    if (to === "home") Object.assign(drawerAt, { d: null, b: null, c: null });
-    else if (to === "drawer") Object.assign(drawerAt, { b: null, c: null });
-    else drawerAt.c = null;
-    renderDrawer();
+    if (history.state && history.state.dr) history.back();
+    else { Object.assign(drawerAt, drawerAt.c !== null ? { b: null, c: null } : { d: null, b: null, c: null }); renderDrawer(); }
   }
+  else if (a === "modal-close" && history.state && history.state.note) history.back();
   else if (a === "modal-close") $("#modal").hidden = true;
 });
 

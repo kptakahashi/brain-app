@@ -450,7 +450,7 @@ body.dr-immersive #player { display: none !important; }
 :where(.dr-room) button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; border: 0; background: none; }
 .dr-loading { padding: 120px 0; text-align: center; color: #b8a888; }
 .dr-kicker { margin: 0; font-size: 11px; letter-spacing: .32em; color: #c9a45c; }
-.dr-hero, .dr-title, .dr-word, .dr-label, .dr-cword, .dr-guide-tab { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; }
+.dr-hero, .dr-title, .dr-word, .dr-label, .dr-cword { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; }
 .dr-hero { margin: 0; font-size: 27px; line-height: 1.4; color: #f6ecd6; }
 .dr-title { margin: 0; font-size: 26px; color: #f6ecd6; }
 .dr-hint { margin: 4px 0 0; font-size: 12px; color: #b8a888; text-align: center; font-style: italic; }
@@ -478,29 +478,26 @@ body.dr-immersive #player { display: none !important; }
   box-shadow: 0 3px 4px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.7); animation: dr-shine 4s ease-in-out infinite; }
 .dr-meta { font-family: "Courier New", monospace; font-size: 10px; letter-spacing: .14em; color: #d9c39a; opacity: .8; }
 .dr-back { align-self: flex-start; background: rgba(241,230,207,.08) !important; border: 1px solid rgba(201,164,92,.35) !important; border-radius: 22px; padding: 10px 16px; font-size: 13px; min-height: 44px; }
-/* 開けた引き出し: 前板＋中の仕切りカード */
 .dr-tray { animation: dr-pull .75s cubic-bezier(.32,.72,0,1) both; }
 .dr-tray-front { flex-direction: row; justify-content: space-between; padding: 14px 16px; border-radius: 4px 4px 0 0; }
 .dr-tray-front .dr-label { font-size: 19px; min-width: 150px; }
 .dr-desc { margin: 0; padding: 10px 14px; font-size: 12px; line-height: 1.7; color: #e9dcc0; background: #2a180c; }
 .dr-inside { display: flex; flex-direction: column; gap: 10px; padding: 16px 14px 18px; border-radius: 0 0 6px 6px; background: linear-gradient(180deg, #1f1209, #2c1a0d); box-shadow: inset 0 10px 18px rgba(0,0,0,.7); }
-.dr-guide { position: relative; display: flex; flex-direction: column; align-items: stretch; text-align: left; padding-top: 14px; animation: dr-rise .7s cubic-bezier(.32,.72,0,1) both; }
-.dr-guide-tab { position: absolute; top: 0; left: 14px; padding: 3px 12px 2px; font-size: 13px; color: #2a1d10; background: #e7d6ae; border-radius: 6px 6px 0 0; box-shadow: 0 -1px 0 rgba(0,0,0,.2); }
-.dr-guide:nth-child(even) .dr-guide-tab { left: auto; right: 14px; }
-.dr-guide-body { display: flex; justify-content: space-between; align-items: flex-end; min-height: 52px; padding: 18px 14px 10px; border-radius: 3px; color: #2a1d10;
-  background: linear-gradient(180deg, #efe2c2, #dcc79b); box-shadow: 0 8px 14px rgba(0,0,0,.5); }
-.dr-guide-body small { font-family: "Courier New", monospace; font-size: 11px; color: #7a6346; }
-.dr-count { font-family: "Courier New", monospace; font-size: 12px; font-weight: 700; color: #f4ead2; background: #3a2414; border-radius: 10px; padding: 3px 9px; }
-/* 目録カード: 赤い見出し罫、淡い横罫、下に綴じ穴 */
-.dr-index { position: relative; color: #2a1d10 !important; border-radius: 4px;
-  background: linear-gradient(180deg, transparent 0 26px, #c0392b 26px 27.5px, transparent 27.5px),
-    repeating-linear-gradient(180deg, transparent 0 21px, rgba(61,111,163,.16) 21px 22px), #f7f0de;
-  box-shadow: 0 14px 26px rgba(0,0,0,.5); }
+/* 開けた引き出し: 前板の下に、中分類ごとのカード */
+.dr-sec { display: flex; flex-direction: column; gap: 10px; }
+.dr-sec + .dr-sec { margin-top: 10px; }
+.dr-sec-h { display: flex; align-items: baseline; gap: 8px; margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 18px; font-weight: 800; color: #e7d6ae; }
+.dr-sec-h small { font-family: inherit; font-size: 13px; font-weight: 600; color: #a98d5f; }
+/* カード: 無地の厚紙 */
+.dr-index { position: relative; color: #2a1d10 !important; border-radius: 6px; background: #f5eedc; box-shadow: 0 12px 24px rgba(0,0,0,.45); }
+.dr-tag { align-self: flex-start; font-size: 14px; font-weight: 700; color: var(--c); letter-spacing: .04em; }
+/* 語の途中で折り返さない(phrase() が作る塊) */
+.ph { display: inline-block; white-space: nowrap; }
+.dr-fit { display: block; max-width: 100%; text-wrap: balance; overflow: hidden; }
 .dr-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dr-card { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px 12px; min-height: 176px;
+.dr-card { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 10px 12px; min-height: 176px;
   animation: dr-fan .6s cubic-bezier(.32,.72,0,1) both; }
-.dr-tag { align-self: flex-start; min-height: 16px; font-size: 10px; color: #8a6f4c; font-family: "Courier New", monospace; letter-spacing: .05em; }
-.dr-cword { font-size: 15px; line-height: 1.35; text-align: center; }
+.dr-cword { width: 100%; font-size: 16px; line-height: 1.35; text-align: center; }
 .dr-figbox { display: flex; align-items: center; justify-content: center; width: 100%; }
 .dr-fig { width: 100% !important; height: auto !important; max-height: 96px; overflow: visible; color: #2a1d10; stroke-linecap: round; stroke-linejoin: round; }
 .dr-big .dr-fig { max-height: none; }
@@ -514,9 +511,9 @@ body.dr-immersive #player { display: none !important; }
 .dr-fig text, .dr-fig .t { fill: currentColor; stroke: none; font-size: 13px; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; }
 .dr-fig .ta { fill: var(--c); stroke: none; font-size: 13px; font-weight: 700; }
 .dr-fig .ts { fill: currentColor; stroke: none; font-size: 11px; opacity: .8; }
-.dr-big { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 6px 20px 40px; animation: dr-zoom .55s cubic-bezier(.32,.72,0,1) both; }
-.dr-crumb { align-self: flex-start; min-height: 20px; font-family: "Courier New", monospace; font-size: 11px; letter-spacing: .06em; color: #8a6f4c; }
-.dr-word { margin: 6px 0 0; font-size: 30px; line-height: 1.3; text-align: center; color: #2a1d10; }
+.dr-big { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 20px 24px; animation: dr-zoom .55s cubic-bezier(.32,.72,0,1) both; }
+.dr-crumb { align-self: flex-start; font-size: 13px; color: #7a6346; }
+.dr-word { margin: 0; width: 100%; font-size: 30px; line-height: 1.3; text-align: center; color: #2a1d10; }
 .dr-visual { width: 100%; padding: 8px 0; }
 .dr-slide { width: 100%; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 .dr-summary { margin: 0; align-self: stretch; font-size: 16px; line-height: 1.85; }
@@ -524,7 +521,6 @@ body.dr-immersive #player { display: none !important; }
 .dr-listen { display: flex; align-items: center; justify-content: center; gap: 10px; background: #2a1d10 !important; color: #f4ead2 !important; border-radius: 10px; padding: 14px; font-size: 15px; font-weight: 600; opacity: .5; }
 .dr-listen svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
 .dr-read { border: 1.5px solid #2a1d10 !important; color: #2a1d10 !important; border-radius: 10px; padding: 13px; font-size: 14px; min-height: 48px; }
-.dr-hole { position: absolute; bottom: 12px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #121a16; box-shadow: inset 0 2px 3px rgba(0,0,0,.6); }
 /* 下のメニュー(タップでタブを出す) */
 .dr-menu { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 26; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 8px 22px; min-height: 44px; border-radius: 22px; font-size: 11px; letter-spacing: .2em; color: #e7d6ae !important;
