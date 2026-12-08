@@ -393,7 +393,7 @@ async function runWorker() {
   }
 }
 
-async function createTask(type, title, payload) {
+async function createTask(type, title, payload, opts = {}) {
   const id = `${stamp()}_${type}`;
   const task = { id, type, title, payload, created: new Date().toISOString(), status: "pending" };
   const ok = await queueOrRun({
@@ -402,6 +402,7 @@ async function createTask(type, title, payload) {
     text: JSON.stringify(task, null, 1),
     message: `brain: 依頼 ${type} — ${title}`.slice(0, 70),
   });
+  if (ok && opts.stay) return task;
   if (ok) {
     switchView("explore");
     toast("受け付けました。AIが自動で処理します。完了するとここに結果が出ます。", 6000);
@@ -1234,7 +1235,12 @@ function parseDigest(md) {
 const frameKey = (file) => file.replace(/\.(md|svg)$/, "").replace(/^[A-Z] /, "").split("：").pop();
 
 async function loadDrawerData() {
-  const [f, tree] = await Promise.all([GH.getFile(`${P.vault}/00_索引/_AI_DIGEST.md`), GH.getTree()]);
+  const [f, tree, pl] = await Promise.all([
+    GH.getFile(`${P.vault}/00_索引/_AI_DIGEST.md`),
+    GH.getTree(),
+    GH.getJSON(P.playlist, []).catch(() => null),
+  ]);
+  if (pl && Array.isArray(pl.data)) { playlist = pl.data; await DB.set("playlist", playlist); }
   const paths = {}, figs = {};
   for (const t of tree) {
     if (t.type !== "blob") continue;
@@ -1242,8 +1248,19 @@ async function loadDrawerData() {
     else if (t.path.startsWith(`${P.vault}/00_assets/concept/`) && t.path.endsWith(".svg")) figs[frameKey(t.path.split("/").pop())] = { path: t.path, sha: t.sha };
   }
   const data = parseDigest(f ? f.text : "");
-  for (const d of data) for (const b of d.boxes) for (const c of b.cards) { c.path = paths[c.word] || ""; c.fig = figs[c.word] || null; }
+  for (const d of data) for (const b of d.boxes) for (const c of b.cards) {
+    c.path = paths[c.word] || "";
+    c.fig = figs[c.word] || null;
+    const a = playlist.find((x) => x.frame === c.word); // 新しい順に並んでいるので最初が最新
+    c.audio = a ? { file: a.file, title: a.title, min: a.est_minutes } : null;
+  }
   await DB.set("drawerData", data);
+  // 出来上がった音声解説は「作成中」から外す。3時間たっても出来ない依頼は、もう一度頼めるよう外す
+  if (frameAudioReq) {
+    const done = new Set(data.flatMap((d) => d.boxes.flatMap((b) => b.cards.filter((c) => c.audio).map((c) => c.word))));
+    for (const [w, t] of Object.entries(frameAudioReq)) if (done.has(w) || Date.now() - new Date(t).getTime() > 3 * 3600e3) delete frameAudioReq[w];
+    await DB.set("frameAudioReq", frameAudioReq);
+  }
   return data;
 }
 
@@ -1305,7 +1322,58 @@ async function fillFigures(root) {
 
 const figSlot = (c) => (c.fig ? `<span class="dr-figbox" data-fig="${esc(c.fig.path)}" data-sha="${esc(c.fig.sha)}">${frameGlyph(c.word)}</span>` : `<span class="dr-figbox">${frameGlyph(c.word)}</span>`);
 
+/** 音声解説ボタン: 出来ていれば再生、依頼済みなら作成中、まだなら作る */
+let frameAudioReq = null; // { フレーム名: 依頼した時刻 }
+function listenButton(c) {
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
+  if (c.audio) return `<button class="dr-listen" data-action="dr-listen" data-word="${esc(c.word)}">${icon}音声解説を聞く${c.audio.min ? `(約${esc(c.audio.min)}分)` : ""}</button>`;
+  if (!c.path) return "";
+  if ((frameAudioReq || {})[c.word]) return `<button class="dr-listen wait" data-action="dr-listen-wait"><span class="spinner"></span>音声解説を作成中(数分〜十数分)</button>`;
+  return `<button class="dr-listen" data-action="dr-listen-make" data-word="${esc(c.word)}">${icon}音声解説を作る</button>`;
+}
+const findCard = (word) => {
+  for (const d of drawerData || []) for (const b of d.boxes) for (const c of b.cards) if (c.word === word) return c;
+  return null;
+};
+async function requestFrameAudio(word) {
+  const c = findCard(word);
+  if (!c || !c.path) return;
+  const task = await createTask("learn", "音声解説: " + word.slice(0, 30), { frame: word, paths: [c.path], minutes: 5 }, { stay: true });
+  if (!task) return;
+  frameAudioReq[word] = task.created;
+  await DB.set("frameAudioReq", frameAudioReq);
+  toast("音声解説を依頼しました。出来上がると、このカードから聞けます。", 5000);
+  renderDrawer();
+}
+/** カードの中で再生する。端末に無ければ GitHub から取ってきて保存する */
+async function playFrameAudio(word) {
+  const c = findCard(word);
+  if (!c || !c.audio) return;
+  const slot = $("#dr-audio");
+  try {
+    let blob = await DB.audioGet(c.audio.file);
+    if (!blob) {
+      toast("音声を取り込んでいます…", 3000);
+      blob = await GH.getBlob(`${P.audioDir}/${c.audio.file}`);
+      await DB.audioSet(c.audio.file, blob);
+    }
+    if (!slot || !slot.isConnected) return;
+    const au = document.createElement("audio");
+    au.controls = true;
+    au.className = "dr-player";
+    au.src = URL.createObjectURL(blob);
+    au.playbackRate = speed;
+    au.onplay = () => (au.playbackRate = speed);
+    slot.replaceChildren(au);
+    au.play().catch(() => {});
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: c.audio.title, artist: "Brain", album: "音声解説" });
+  } catch (e) {
+    toast("音声を読めませんでした: " + e.message);
+  }
+}
+
 async function renderDrawer(opts = {}) {
+  if (!frameAudioReq) frameAudioReq = (await DB.get("frameAudioReq")) || {};
   const root = $("#drawer-root");
   if (!drawerData) drawerData = await DB.get("drawerData");
   if (!drawerData || opts.reload) {
@@ -1336,7 +1404,8 @@ async function renderDrawer(opts = {}) {
         <div class="dr-visual" id="dr-visual">${figSlot(C)}</div>
         <p class="dr-summary">${esc(C.summary)}</p>
         <div class="dr-actions">
-          <button class="dr-listen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>音声解説(準備中)</button>
+          ${listenButton(C)}
+          <div id="dr-audio"></div>
           ${C.path ? `<button class="dr-read" data-action="open-note" data-path="${esc(C.path)}">本文を読む</button>` : ""}
         </div>
       </article>`;
@@ -1691,6 +1760,9 @@ document.addEventListener("click", async (ev) => {
   else if (a === "open-note") openNote(el.dataset.path);
   else if (a === "dr-menu") document.body.classList.toggle("dr-tabs");
   else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
+  else if (a === "dr-listen") playFrameAudio(el.dataset.word);
+  else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);
+  else if (a === "dr-listen-wait") toast("作成中です。出来上がると、ここが「音声解説を聞く」に変わります。", 4000);
   else if (a === "dr-card") drawerGo({ b: el.dataset.b, c: Number(el.dataset.i) });
   else if (a === "dr-go") {
     if (history.state && history.state.dr) history.back();

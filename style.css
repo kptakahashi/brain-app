@@ -518,7 +518,10 @@ body.dr-immersive #player { display: none !important; }
 .dr-slide { width: 100%; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 .dr-summary { margin: 0; align-self: stretch; font-size: 16px; line-height: 1.85; }
 .dr-actions { display: flex; flex-direction: column; gap: 10px; align-self: stretch; }
-.dr-listen { display: flex; align-items: center; justify-content: center; gap: 10px; background: #2a1d10 !important; color: #f4ead2 !important; border-radius: 10px; padding: 14px; font-size: 15px; font-weight: 600; opacity: .5; }
+.dr-listen { display: flex; align-items: center; justify-content: center; gap: 10px; background: #2a1d10 !important; color: #f4ead2 !important; border-radius: 10px; padding: 14px; font-size: 15px; font-weight: 600; min-height: 50px; }
+.dr-listen.wait { background: #6b5a45 !important; }
+.dr-listen .spinner { width: 16px; height: 16px; border-color: rgba(244,234,210,.3); border-top-color: #f4ead2; }
+.dr-player { width: 100%; }
 .dr-listen svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
 .dr-read { border: 1.5px solid #2a1d10 !important; color: #2a1d10 !important; border-radius: 10px; padding: 13px; font-size: 14px; min-height: 48px; }
 /* 下のメニュー(タップでタブを出す) */
