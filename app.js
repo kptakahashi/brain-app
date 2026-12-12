@@ -25,6 +25,11 @@ const P = {
   newsDir: "brain/news",
   newsLatest: "brain/news/latest.json",
   newsFeedback: "brain/news/feedback",
+  bookshelf: "brain/books/bookshelf.json",
+  bookStatus: "brain/books/status.json",
+  signalsLatest: "brain/signals/latest.json",
+  panelIndex: "brain/panel/results/index.json",
+  panelDir: "brain/panel/results",
 };
 
 // ---------------------------------------------------------------- ローカル保存(IndexedDB)
@@ -348,6 +353,7 @@ async function queueOrRun(job) {
 async function runJob(job) {
   if (job.kind === "putFile") await GH.putFile(job.path, job.text, job.message);
   else if (job.kind === "cardsSync") await pushCards(job.answers);
+  else if (job.kind === "bookStatus") await pushBookStatus(job);
 }
 
 const MAX_ATTEMPTS = 20;
@@ -437,7 +443,7 @@ $$("#tabbar button").forEach((b) => b.addEventListener("click", () => switchView
 
 async function refresh() {
   try {
-    if (view === "news") await renderNews();
+    if (view === "news") await renderKnow();
     else if (view === "capture") await renderCapture();
     else if (view === "train") renderTrainHome();
     else if (view === "learn") await renderLearn();
@@ -532,6 +538,7 @@ async function renderNews() {
 
 /** 面(セクション)の定義。新聞の紙面にあたる */
 function newsSection(it) {
+  if (it.kind === "foresight") return { key: "fore", label: "先読み", color: "var(--violet)" };
   if (it.kind === "serendipity") return { key: "ser", label: "偶然の一本", color: "var(--amber)" };
   if (it.author) return { key: "who", label: "ウォッチ", color: "var(--accent)" };
   if (it.theme === "golf") return { key: "golf", label: "ゴルフ", color: "var(--ok)" };
@@ -539,7 +546,7 @@ function newsSection(it) {
   return { key: "etc", label: "世界から", color: "var(--text-3)" };
 }
 
-const NEWS_SECTION_ORDER = ["who", "golf", "ent", "etc", "ser"];
+const NEWS_SECTION_ORDER = ["fore", "who", "golf", "ent", "etc", "ser"];
 
 /** 一覧は見出しのみ。本文はタップしてモーダルで読む */
 function newsListHtml(items) {
@@ -576,7 +583,7 @@ function newsRow(it) {
   );
 }
 
-const NEWS_ORDER = { watch: 0, theme: 1, serendipity: 2 };
+const NEWS_ORDER = { foresight: -1, watch: 0, theme: 1, serendipity: 2 };
 
 /** 記事の全文をモーダルで開く(新聞の本記にあたる) */
 function newsDetail(id) {
@@ -591,6 +598,7 @@ function newsDetail(id) {
   $("#modal-body").innerHTML =
     '<h3 class="np-head np-head-full" style="--np-c:' + c.color + '">' + esc(it.title || "") + "</h3>" +
     '<div class="np-meta">' + meta + "</div>" +
+    (it.whats_new ? '<div class="news-new"><b>何が新しい見方か</b>' + esc(it.whats_new) + "</div>" : "") +
     (it.summary || []).map((s) => '<div class="news-line">' + esc(s) + "</div>").join("") +
     (it.so_what ? '<div class="news-sowhat">' + esc(it.so_what) + "</div>" : "") +
     (it.bridge ? '<div class="news-bridge">↔ ' + esc(it.bridge) + "</div>" : "") +
@@ -604,9 +612,10 @@ function newsDetail(id) {
       ? "<br>他の報道: " + esc(it.also_reported_by.join("、"))
       : "") +
     "</div>" +
+    framesHtml(it.frames) +
     '<div class="np-actions">' +
-    (url
-      ? '<a class="news-open" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">記事を開く</a>'
+    (safeUrl(url)
+      ? '<a class="news-open" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">記事を開く</a>'
       : "") +
     '<button data-action="news-deep" data-id="' + esc(it.id || "") + '">深掘る</button>' +
     '<button class="warn" data-action="news-hide" data-id="' + esc(it.id || "") + '">興味なし</button>' +
@@ -661,6 +670,409 @@ async function newsOlder() {
   renderNews();
 }
 
+
+// ---------------------------------------------------------------- 知るの面(今日/本棚/兆し/パネル)
+// タブを増やさず、知るの上の切り替えで移る。どれも「外から理解の材料を入れる」もの
+let knowSub = localStorage.getItem("brain.know.sub") || "news";
+
+function setKnowSub(sub) {
+  knowSub = sub;
+  try { localStorage.setItem("brain.know.sub", sub); } catch {}
+  $$("#know-seg button").forEach((b) => b.classList.toggle("active", b.dataset.know === sub));
+  for (const k of ["news", "books", "signals", "panel"]) $("#know-" + k).hidden = k !== sub;
+}
+
+async function renderKnow() {
+  setKnowSub(knowSub);
+  if (knowSub === "books") await renderBooks();
+  else if (knowSub === "signals") await renderSignals();
+  else if (knowSub === "panel") await renderPanel();
+  else await renderNews();
+}
+
+/** http(s) 以外のリンクは出さない */
+function safeUrl(u) {
+  return /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
+}
+/** vault 相対パス(30_競争戦略/xxx.md)→ リポジトリのパス */
+function vaultPath(f) {
+  const s = String(f || "").replace(/^\/+/, "");
+  return s.startsWith("vault/") ? s : P.vault + "/" + s;
+}
+/** つながるフレーム(vault のノート)を、開けるボタンの列にする */
+function framesHtml(frames) {
+  const list = (Array.isArray(frames) ? frames : []).filter(Boolean);
+  if (!list.length) return "";
+  return (
+    '<div class="kn-frames"><b>つながるフレーム</b>' +
+    list
+      .map((f) => `<button class="kn-frame" data-action="open-note" data-path="${esc(vaultPath(f))}">${phrase(String(f).split("/").pop().replace(/\.md$/, "").replace(/^[A-Z] /, ""))}</button>`)
+      .join("") +
+    "</div>"
+  );
+}
+/** 根拠の並び(誰が・何を・どこで) */
+function evidenceHtml(list, title) {
+  const ev = (Array.isArray(list) ? list : []).filter(Boolean);
+  if (!ev.length) return "";
+  return (
+    `<div class="kn-block"><b>${esc(title)}</b>` +
+    ev
+      .map((e) => {
+        const u = safeUrl(e.url);
+        const head = [e.who || e.person, e.date].filter(Boolean).map(esc).join(" · ");
+        const body = esc(e.what || e.note || e.claim || "");
+        return `<div class="kn-ev">${head ? `<span class="kn-ev-who">${head}</span>` : ""}${body}${
+          u ? ` <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">出典</a>` : ""
+        }</div>`;
+      })
+      .join("") +
+    "</div>"
+  );
+}
+/** 依頼の一覧から、ある種類の依頼を読む(新しい順。n件まで) */
+async function readTasks(dir, type, n) {
+  const files = (await GH.listDir(dir)).filter((f) => f.name.endsWith("_" + type + ".json"));
+  files.sort((a, b) => (a.name < b.name ? 1 : -1));
+  return Promise.all(
+    files.slice(0, n).map(async (f) => {
+      try { return { f, d: (await GH.getJSON(f.path, null)).data }; } catch { return { f, d: null }; }
+    })
+  );
+}
+function knLoading(el) {
+  el.innerHTML = '<div class="kn-empty"><span class="spinner"></span>読み込み中…</div>';
+}
+const KN_EMPTY = (title, body) => `<div class="kn-empty"><b>${esc(title)}</b>${esc(body)}</div>`;
+
+// ---- 本棚
+const BOOK_COLORS = {
+  strategy: "#b5523b", cognition: "#3f8f8a", problem: "#c8892f", org: "#6f8f3e", leadership: "#7a5c9e", comm: "#3d6fa3",
+  economy: "#8a6a2f", biology: "#4f7f52", category: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b",
+};
+const BOOK_STATUS = { want: "読みたい", reading: "読んでいる", read: "読んだ" };
+const BOOK_KIND = { original: "原典", expert_pick: "専門家の推薦" };
+let bookshelf = null;     // bookshelf.json
+let bookStatus = null;    // status.json(端末で変えた分も反映済み)
+const bookAt = { domain: null };
+let bookRec = null;       // { pending: bool, last: 依頼JSON|null }
+
+async function loadBooks() {
+  if (!bookshelf) bookshelf = await DB.get("bookshelf");
+  if (!bookStatus) bookStatus = (await DB.get("bookStatus")) || {};
+  const [shelf, st] = await Promise.all([GH.getJSON(P.bookshelf, null), GH.getJSON(P.bookStatus, {})]);
+  bookshelf = shelf.data && typeof shelf.data === "object" ? shelf.data : { domains: [], books: [] };
+  // まだ送れていない変更(端末の送信待ち)は、その値を上に重ねる
+  const remote = st.data && typeof st.data === "object" && !Array.isArray(st.data) ? st.data : {};
+  for (const j of (await DB.qAll()) || []) {
+    if (j.kind !== "bookStatus") continue;
+    if (j.status) remote[j.id] = { status: j.status, updated: j.date };
+    else delete remote[j.id];
+  }
+  bookStatus = remote;
+  await DB.set("bookshelf", bookshelf);
+  await DB.set("bookStatus", bookStatus);
+}
+
+async function loadBookRec() {
+  const [pend, done] = await Promise.all([readTasks(P.pending, "books", 5), readTasks(P.done, "books", 4)]);
+  const isRec = (d) => d && d.payload && d.payload.mode === "recommend";
+  bookRec = {
+    pending: pend.some(({ d }) => isRec(d)),
+    last: (done.find(({ d }) => isRec(d)) || {}).d || null,
+  };
+}
+
+const bookById = (id) => ((bookshelf && bookshelf.books) || []).find((b) => b.id === id);
+
+function bookCard(b) {
+  const st = (bookStatus || {})[b.id];
+  return `<button class="kn-book" data-action="book-detail" data-id="${esc(b.id)}" style="--c:${esc(BOOK_COLORS[b.domain] || "#8a6a2f")}">
+    <span class="kn-book-title">${phrase(b.ja_title || b.title)}</span>
+    <span class="kn-book-by">${esc([b.author, b.year].filter(Boolean).join(" · "))}</span>
+    <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}${
+      st && BOOK_STATUS[st.status] ? `<i class="kn-st ${esc(st.status)}">${esc(BOOK_STATUS[st.status])}</i>` : ""
+    }</span></button>`;
+}
+
+function recHtml() {
+  if (!bookRec) return "";
+  if (bookRec.pending) return '<div class="kn-note"><span class="spinner"></span>いまの関心に合う本を選んでいます(目安10分)</div>';
+  const r = bookRec.last && bookRec.last.result;
+  if (!r) return "";
+  const picks = (Array.isArray(r.picks) ? r.picks : []).map((p) => ({ p, b: bookById(p.book_id) })).filter((x) => x.b);
+  return `<div class="kn-rec"><b>最近のおすすめ</b><span class="kn-rec-when">${esc(fmtTime(bookRec.last.created))}</span>
+    ${r.summary_for_user ? `<p>${esc(r.summary_for_user)}</p>` : ""}
+    ${picks.map(({ p, b }) => `${bookCard(b)}${p.reason ? `<p class="kn-reason">${esc(p.reason)}</p>` : ""}`).join("")}</div>`;
+}
+
+async function renderBooks(opts = {}) {
+  const root = $("#know-books");
+  if (!bookshelf) bookshelf = await DB.get("bookshelf");
+  if (!bookshelf) knLoading(root);
+  else drawBooks();
+  if (opts.noFetch) return;
+  try {
+    await Promise.all([loadBooks(), loadBookRec().catch(() => {})]);
+  } catch (e) {
+    if (!bookshelf) {
+      // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+      root.innerHTML = KN_EMPTY("本棚を読めませんでした", e.message);
+      return;
+    }
+  }
+  if (view === "news" && knowSub === "books") drawBooks();
+}
+
+function drawBooks() {
+  const root = $("#know-books");
+  const domains = (bookshelf && Array.isArray(bookshelf.domains) ? bookshelf.domains : []);
+  const books = (bookshelf && Array.isArray(bookshelf.books) ? bookshelf.books : []);
+  const D = bookAt.domain ? domains.find((d) => d.id === bookAt.domain) : null;
+  let html;
+  if (D) {
+    const list = books.filter((b) => b.domain === D.id);
+    html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
+      <h2 class="kn-hero" style="--c:${esc(BOOK_COLORS[D.id] || "#8a6a2f")}">${phrase(D.label)}</h2>
+      <div class="btn-row"><button class="ghost" data-action="book-rec" data-domain="${esc(D.id)}">この棚からおすすめを聞く</button></div>
+      ${recHtml()}
+      <div class="kn-books">${list.map(bookCard).join("") || KN_EMPTY("この棚はまだ空です", "毎月1日に本棚の見直しが走り、原典が足されます。")}</div>`;
+  } else {
+    const read = (id) => books.filter((b) => b.domain === id && (bookStatus || {})[b.id] && bookStatus[b.id].status === "read").length;
+    html = `<p class="kn-kicker">BOOKSHELF</p>
+      <h2 class="kn-hero">本棚</h2>
+      <p class="kn-lead">新しい観点を切り開いた原典と、第一線の専門家が実際に読んでいる本だけを置く棚です。</p>
+      <div class="btn-row"><button class="primary" data-action="book-rec">おすすめを聞く</button></div>
+      ${recHtml()}
+      ${
+        books.length
+          ? `<div class="kn-shelves">${domains
+              .map((d) => {
+                const n = books.filter((b) => b.domain === d.id).length;
+                return `<button class="kn-shelf" data-action="book-domain" data-id="${esc(d.id)}" style="--c:${esc(BOOK_COLORS[d.id] || "#8a6a2f")}">
+                  <span class="kn-shelf-name">${phrase(d.label)}</span>
+                  <span class="kn-shelf-n">${n}冊${read(d.id) ? ` ・ 読了${read(d.id)}` : ""}</span></button>`;
+              })
+              .join("")}</div>`
+          : KN_EMPTY("本棚はまだ空です", "最初の本は、本棚の見直し(毎月1日に自動)で入ります。")
+      }`;
+  }
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
+  root.innerHTML = html;
+}
+
+function bookGo(domain) {
+  bookAt.domain = domain;
+  history.pushState({ bk: domain }, "");
+  drawBooks();
+  window.scrollTo(0, 0);
+}
+
+function bookDetail(id) {
+  const b = bookById(id);
+  if (!b) return;
+  const st = ((bookStatus || {})[b.id] || {}).status || "";
+  const sub = b.ja_title && b.title && b.ja_title !== b.title ? b.title : "";
+  $("#modal-title").textContent = "本棚";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
+  $("#modal-body").innerHTML = `<div class="kn-detail" style="--c:${esc(BOOK_COLORS[b.domain] || "#8a6a2f")}">
+    <h3 class="kn-d-title">${phrase(b.ja_title || b.title)}</h3>
+    ${sub ? `<div class="kn-d-sub">${esc(sub)}</div>` : ""}
+    <div class="kn-d-meta">${esc([b.author, b.year, b.ja_note].filter(Boolean).join(" · "))}</div>
+    <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}</span>
+    ${b.why ? `<div class="kn-block"><b>なぜこの本か</b>${esc(b.why)}</div>` : ""}
+    ${evidenceHtml(b.evidence, "根拠")}
+    ${framesHtml(b.frames)}
+    <div class="kn-block"><b>読書の状態</b>
+      <div class="seg small kn-status">${Object.entries(BOOK_STATUS)
+        .map(([k, v]) => `<button class="${st === k ? "active" : ""}" data-action="book-status" data-id="${esc(b.id)}" data-s="${k}">${v}</button>`)
+        .join("")}</div></div>
+  </div>`;
+  $("#modal").hidden = false;
+}
+
+async function setBookStatus(id, status) {
+  const cur = ((bookStatus || {})[id] || {}).status;
+  const next = cur === status ? "" : status; // 同じものをもう一度押すと外す
+  bookStatus = bookStatus || {};
+  if (next) bookStatus[id] = { status: next, updated: today() };
+  else delete bookStatus[id];
+  await DB.set("bookStatus", bookStatus);
+  bookDetail(id);
+  drawBooks();
+  await queueOrRun({ kind: "bookStatus", id, status: next, date: today() });
+}
+
+/** status.json は本ごとに書き足す(他の本の状態を消さない) */
+async function pushBookStatus(job) {
+  await GH.updateJSON(P.bookStatus, {}, (d) => {
+    const data = d && typeof d === "object" && !Array.isArray(d) ? d : {};
+    if (job.status) data[job.id] = { status: job.status, updated: job.date };
+    else delete data[job.id];
+    return data;
+  }, `brain: 本の状態 ${job.id} ${job.status || "解除"}`);
+}
+
+// ---- 兆し
+const SIG_ANOMALY = { overuse: "使いすぎ", repurpose: "別の用途", self_mod: "自分で改造", unexpected_buyer: "想定外の買い手", unexpected_time_place: "想定外の時と場所" };
+const SIG_CATEGORY = { entertainment: "エンタメ", goods: "日用品・グッズ" };
+const SIG_STAGE = { seed: "芽", early: "出始め", spreading: "広がり始め" };
+let signalsData = null;
+let signalsPending = false;
+
+async function renderSignals() {
+  const root = $("#know-signals");
+  if (!signalsData) knLoading(root);
+  else drawSignals();
+  try {
+    const [{ data }, pend] = await Promise.all([GH.getJSON(P.signalsLatest, null), readTasks(P.pending, "signals", 3).catch(() => [])]);
+    signalsData = data && typeof data === "object" ? data : { items: [] };
+    signalsPending = pend.length > 0;
+  } catch (e) {
+    if (!signalsData) {
+      // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+      root.innerHTML = KN_EMPTY("兆しを読めませんでした", e.message);
+      return;
+    }
+  }
+  if (view === "news" && knowSub === "signals") drawSignals();
+}
+
+function drawSignals() {
+  const d = signalsData || { items: [] };
+  const items = Array.isArray(d.items) ? d.items : [];
+  const html = `<p class="kn-kicker">WEAK SIGNALS</p>
+    <h2 class="kn-hero">兆し<span class="kn-date">${esc(d.date || "")}</span></h2>
+    <p class="kn-lead">${esc(d.report || "本来とは違う使われ方を、まだ大衆化する前に拾います。毎週月曜の朝に更新。")}</p>
+    ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>いま兆しを探しています(目安20分)</div>' : ""}
+    <div class="kn-books">${
+      items
+        .map((it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
+          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
+            it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
+          <span class="kn-book-title">${phrase(it.title)}</span>
+          ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`)
+        .join("") || KN_EMPTY("まだ兆しはありません", "最初の観察は次の月曜の朝に届きます。待てなければ下のボタンで今すぐ探せます。")
+    }</div>
+    <div class="btn-row"><button class="ghost" data-action="sig-scan" ${signalsPending ? "disabled" : ""}>今すぐ探す</button></div>`;
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
+  $("#know-signals").innerHTML = html;
+}
+
+const sigById = (id) => ((signalsData && signalsData.items) || []).find((x) => x.id === id);
+
+function sigDetail(id) {
+  const it = sigById(id);
+  if (!it) return;
+  const c = it.connects || {};
+  $("#modal-title").textContent = "兆し";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
+  $("#modal-body").innerHTML = `<div class="kn-detail" style="--c:var(--amber)">
+    <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
+      it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
+    <h3 class="kn-d-title">${phrase(it.title)}</h3>
+    <div class="kn-use"><div><small>本来</small>${esc(it.intended_use || "")}</div><div><small>観察</small>${esc(it.observed_use || "")}</div></div>
+    ${it.why ? `<div class="kn-block"><b>なぜそう使うのか(仮説)</b>${esc(it.why)}</div>` : ""}
+    ${evidenceHtml(it.evidence, "見つけた場所")}
+    ${evidenceHtml(c.foresight, "先読みの人の見立て")}
+    ${framesHtml(c.frames)}
+    <div class="btn-row"><button class="primary" data-action="sig-panel" data-id="${esc(it.id)}">パネルにかける</button></div>
+  </div>`;
+  $("#modal").hidden = false;
+}
+
+// ---- パネル
+const PANEL_VERDICT = { edge_only: "尖った層だけ", crossing: "越境しそう", mass: "大衆に届く", none: "響かない" };
+const PANEL_AXES = [["stop", "止まる"], ["understand", "わかる"], ["want", "欲しい"], ["share", "広める"], ["dislike", "嫌う"]];
+let panelIndex = null;
+let panelPending = [];
+
+async function renderPanel() {
+  const root = $("#panel-list");
+  if (!panelIndex) knLoading(root);
+  else drawPanel();
+  try {
+    const [{ data }, pend] = await Promise.all([GH.getJSON(P.panelIndex, []), readTasks(P.pending, "panel", 6).catch(() => [])]);
+    panelIndex = Array.isArray(data) ? data : [];
+    panelPending = pend.map(({ f, d }) => ({ f, title: (d && d.title) || f.name }));
+  } catch (e) {
+    if (!panelIndex) {
+      // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+      root.innerHTML = KN_EMPTY("結果を読めませんでした", e.message);
+      return;
+    }
+  }
+  if (view === "news" && knowSub === "panel") drawPanel();
+}
+
+function panelPath(p) {
+  const s = String(p || "");
+  return s.startsWith("brain/") ? s : P.panelDir + "/" + s.split("/").pop();
+}
+
+function drawPanel() {
+  const pend = panelPending
+    .map((x) => {
+      const i = taskInfo(x.f.name);
+      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `${i.mins}分経過 / 目安${i.eta}分` : ""}</small></div>`;
+    })
+    .join("");
+  const list = (panelIndex || [])
+    .map((r) => `<button class="kn-sig" data-action="panel-open" data-path="${esc(panelPath(r.path))}">
+      <span class="kn-tags">${r.verdict ? `<i class="kn-v ${esc(r.verdict)}">${esc(PANEL_VERDICT[r.verdict] || r.verdict)}</i>` : ""}<i>${esc(r.date || "")}</i></span>
+      <span class="kn-book-title">${phrase(r.subject)}</span></button>`)
+    .join("");
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
+  $("#panel-list").innerHTML = `<h3 class="kn-h">これまでの評価</h3>${pend}<div class="kn-books">${
+    list || (pend ? "" : KN_EMPTY("まだ評価はありません", "上のフォームか、兆しの「パネルにかける」から依頼できます。"))
+  }</div>`;
+}
+
+const dots = (n) => {
+  const v = Math.max(0, Math.min(3, Number(n) || 0));
+  return `<span class="kn-dots" aria-label="${v}/3">${"●".repeat(v)}<span>${"●".repeat(3 - v)}</span></span>`;
+};
+
+async function panelOpen(path) {
+  let r;
+  try {
+    toast("読み込み中…", 1200);
+    r = (await GH.getJSON(path, null)).data;
+  } catch (e) {
+    return toast(e.message);
+  }
+  if (!r) return toast("結果が見つかりません");
+  const s = r.summary || {};
+  const ps = Array.isArray(r.personas) ? r.personas : [];
+  $("#modal-title").textContent = "パネルの結果";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
+  $("#modal-body").innerHTML = `<div class="kn-detail" style="--c:var(--accent)">
+    <span class="kn-tags">${s.verdict ? `<i class="kn-v ${esc(s.verdict)}">${esc(PANEL_VERDICT[s.verdict] || s.verdict)}</i>` : ""}<i>${esc(r.date || "")}</i></span>
+    <h3 class="kn-d-title">${phrase(r.subject)}</h3>
+    ${r.description ? `<div class="kn-d-meta">${esc(r.description)}</div>` : ""}
+    <div class="kn-avg"><div><small>大衆型の平均</small>${esc(s.mass_avg ?? "-")}</div><div><small>尖り型の平均</small>${esc(s.edge_avg ?? "-")}</div></div>
+    ${s.reason ? `<div class="kn-block"><b>なぜそう見るか</b>${esc(s.reason)}</div>` : ""}
+    ${s.who_spreads ? `<div class="kn-block"><b>誰が広めるか</b>${esc(s.who_spreads)}</div>` : ""}
+    ${s.what_blocks ? `<div class="kn-block"><b>何が止めるか</b>${esc(s.what_blocks)}</div>` : ""}
+    ${s.translation ? `<div class="kn-block kn-tr"><b>大衆に届けるなら</b>${esc(s.translation)}</div>` : ""}
+    <div class="kn-block"><b>6人の答え</b>${ps
+      .map((p) => `<div class="kn-persona">
+        <div class="kn-p-head">${esc(p.label || p.id)}<i>${p.type === "edge" ? "尖り型" : "大衆型"}</i></div>
+        <div class="kn-scores">${PANEL_AXES.map(([k, l]) => `<span>${l}${dots(p[k])}</span>`).join("")}</div>
+        ${p.comment ? `<div class="kn-p-c">${esc(p.comment)}</div>` : ""}</div>`)
+      .join("")}</div>
+    ${r.caveats ? `<p class="hint">${esc(r.caveats)}</p>` : ""}
+  </div>`;
+  $("#modal").hidden = false;
+}
+
+async function requestPanel(subject, description, source) {
+  if (!subject) return toast("対象を入力してください");
+  const task = await createTask("panel", subject.slice(0, 50), { subject, description: description || "", source }, { stay: true });
+  if (!task) return;
+  toast("パネルに依頼しました。結果はパネルの面に出ます(目安10分)。", 5000);
+  if (view === "news" && knowSub === "panel") renderPanel();
+}
 
 // ---------------------------------------------------------------- 記録
 async function doCapture(withAI) {
@@ -720,9 +1132,9 @@ async function renderCapture() {
 }
 
 // 依頼ファイル名(YYYY-MM-DD_HHMMSS_type.json)から経過分数と種類を取り出す
-const TASK_LABEL = { ingest: "記録の判定", research: "リサーチ", connect: "点と点", lint: "週次Lint", learn: "音声生成", cards: "カード生成", kindle: "読書取り込み" };
+const TASK_LABEL = { ingest: "記録の判定", research: "リサーチ", connect: "点と点", lint: "週次Lint", learn: "音声生成", cards: "カード生成", kindle: "読書取り込み", books: "本の推薦", signals: "兆しの観察", panel: "パネル評価" };
 // 実測ベースの目安(分)。これを超えたら詰まっている可能性を伝える
-const TASK_ETA = { ingest: 5, research: 15, connect: 10, lint: 8, learn: 12, cards: 8, kindle: 12 };
+const TASK_ETA = { ingest: 5, research: 15, connect: 10, lint: 8, learn: 12, cards: 8, kindle: 12, books: 10, signals: 20, panel: 10 };
 
 function taskInfo(name) {
   const m = name.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})_(\w+)\.json$/);
@@ -775,12 +1187,15 @@ async function renderExplore() {
       const r = (d && d.result) || {};
       const body = err
         ? `<div class="meta" style="color:var(--err)">${esc(d.error || "エラー")}</div>`
-        : r.summary || r.message_for_user
-        ? `<div class="meta">${esc(r.summary || r.message_for_user)}</div>`
+        : r.summary || r.message_for_user || r.summary_for_user
+        ? `<div class="meta">${esc(r.summary || r.message_for_user || r.summary_for_user)}</div>`
         : "";
-      const open = r.saved_path
-        ? `<button data-action="open-note" data-path="${esc(r.saved_path)}">結果を見る</button>`
-        : "";
+      // パネルの結果は JSON なので、ノートとしてではなくパネルの画面で開く
+      const open = !r.saved_path
+        ? ""
+        : /\.json$/.test(r.saved_path)
+        ? `<button data-action="panel-open" data-path="${esc(r.saved_path)}">結果を見る</button>`
+        : `<button data-action="open-note" data-path="${esc(r.saved_path)}">結果を見る</button>`;
       return `<div class="card">
       <div><span class="badge ${err ? "error" : "done"}">${err ? "エラー" : "完了"}</span>${esc((d && d.title) || f.name.replace(/\.json$/, ""))}</div>
       ${body}
@@ -1207,6 +1622,11 @@ function drawerGo(next) {
 }
 window.addEventListener("popstate", (e) => {
   if (!$("#modal").hidden) { $("#modal").hidden = true; return; }
+  if (view === "news" && knowSub === "books") {
+    bookAt.domain = (e.state && e.state.bk) || null;
+    drawBooks();
+    return;
+  }
   if (view !== "drawer") return;
   const st = e.state && e.state.dr;
   Object.assign(drawerAt, st || { d: null, b: null, c: null });
@@ -1657,6 +2077,49 @@ document.addEventListener("click", async (ev) => {
     renderNews();
     toast("次回から出にくくなります");
   }
+  else if (a === "book-domain") bookGo(el.dataset.id);
+  else if (a === "book-go") {
+    if (history.state && "bk" in history.state) history.back();
+    else { bookAt.domain = null; drawBooks(); }
+  }
+  else if (a === "book-detail") bookDetail(el.dataset.id);
+  else if (a === "book-status") setBookStatus(el.dataset.id, el.dataset.s);
+  else if (a === "book-rec") {
+    const domain = el.dataset.domain || null;
+    const d = domain ? ((bookshelf && bookshelf.domains) || []).find((x) => x.id === domain) : null;
+    const task = await createTask("books", "本のおすすめ" + (domain ? ": " + ((d && d.label) || domain) : ""), { mode: "recommend", domain, note: null }, { stay: true });
+    if (!task) return;
+    bookRec = { ...(bookRec || { last: null }), pending: true };
+    toast("おすすめを依頼しました。選び終わるとこの本棚に出ます(目安10分)。", 5000);
+    if (view === "news" && knowSub === "books") drawBooks();
+  }
+  else if (a === "sig-detail") sigDetail(el.dataset.id);
+  else if (a === "sig-panel") {
+    const it = sigById(el.dataset.id);
+    if (!it) return;
+    $("#modal").hidden = true;
+    const desc = [it.intended_use && "本来: " + it.intended_use, it.observed_use && "観察: " + it.observed_use, it.why && "仮説: " + it.why].filter(Boolean).join("\n");
+    await requestPanel(it.title || "", desc, "signal:" + it.id);
+    setKnowSub("panel");
+    window.scrollTo(0, 0);
+    renderPanel();
+  }
+  else if (a === "sig-scan") {
+    const task = await createTask("signals", "兆しを探す", {}, { stay: true });
+    if (!task) return;
+    signalsPending = true;
+    toast("兆しを探す依頼を出しました(目安20分)。", 5000);
+    if (view === "news" && knowSub === "signals") drawSignals();
+  }
+  else if (a === "panel-send") {
+    const subject = $("#panel-subject").value.trim();
+    if (!subject) return toast("対象を入力してください");
+    const desc = $("#panel-desc").value.trim();
+    $("#panel-subject").value = "";
+    $("#panel-desc").value = "";
+    requestPanel(subject, desc, "manual");
+  }
+  else if (a === "panel-open") panelOpen(el.dataset.path);
   else if (a === "news-older") newsOlder();
   else if (a === "news-reload") { newsDay = null; newsData = null; newsDays = null; renderNews(); }
   else if (a === "task-connect") createTask("connect", "点と点を結ぶ分析", { mode: "connect_dots" });
@@ -1772,6 +2235,12 @@ document.addEventListener("click", async (ev) => {
   else if (a === "modal-close") $("#modal").hidden = true;
 });
 
+$("#know-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  setKnowSub(b.dataset.know);
+  window.scrollTo(0, 0);
+  renderKnow();
+});
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
 
 $("#kind-toggle").addEventListener("click", (e) => {

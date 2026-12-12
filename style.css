@@ -538,3 +538,82 @@ body.dr-tabs .dr-menu { opacity: 0; pointer-events: none; }
 @keyframes dr-fan { 0% { transform: translateY(160px) rotate(-14deg) scale(.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes dr-zoom { 0% { transform: scale(.4) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dr-room * { animation: none !important; } }
+
+/* ---------------- 知るの面(今日/本棚/兆し/パネル)。書斎の紙と明朝。罫線・仕切りは使わず、余白と紙の重なりで分ける */
+:root { --paper: #fbf6ea; --paper-2: #f3ead6; --ink: #2a1d10; --ink-2: #6f5c45; --brass: #a87a32; }
+@media (prefers-color-scheme: dark) { :root { --paper: #231d15; --paper-2: #2d251b; --ink: #f1e6cf; --ink-2: #b8a888; --brass: #c9a45c; } }
+.know-seg { margin-bottom: 16px; }
+.know-seg button { flex-direction: row; }
+.kn { display: flex; flex-direction: column; gap: 14px; }
+.kn-kicker { margin: 4px 0 0; font-size: 11px; letter-spacing: .32em; color: var(--brass); }
+.kn-hero, .kn-book-title, .kn-d-title, .kn-shelf-name, .kn-h { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; color: var(--ink); }
+.kn-hero { margin: 0; font-size: 26px; line-height: 1.35; }
+.kn-hero[style] { color: var(--c); }
+.kn-date { display: inline-block; margin-left: 10px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.kn-h { margin: 18px 0 0; font-size: 17px; }
+.kn-lead { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--ink-2); }
+.kn .btn-row { margin-top: 0; }
+.kn .fld { margin-bottom: 0; }
+.kn-empty { padding: 28px 18px; border-radius: 6px; background: var(--paper-2); color: var(--ink-2); font-size: 13px; line-height: 1.8; text-align: center; }
+.kn-empty b { display: block; margin-bottom: 4px; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 15px; color: var(--ink); }
+.kn-note { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 12px 14px; border-radius: 6px; background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 600; }
+.kn-note small { flex-basis: 100%; font-weight: 500; opacity: .8; }
+.kn-back { align-self: flex-start; padding: 9px 15px; min-height: 40px; border-radius: 22px; border: 0; background: var(--paper-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+/* 棚(領域): 紙の札。上端に領域の色 */
+.kn-shelves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kn-shelf { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 92px; padding: 16px 14px 12px;
+  border: 0; border-radius: 6px; background: var(--paper); box-shadow: var(--shadow); text-align: left; font: inherit; cursor: pointer; overflow: hidden; }
+.kn-shelf::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--c); }
+.kn-shelf-name { font-size: 16px; line-height: 1.4; }
+.kn-shelf-n { font-size: 11.5px; color: var(--ink-2); }
+/* 本・兆し・結果: 一枚ずつの紙。左端に色の帯 */
+.kn-books { display: flex; flex-direction: column; gap: 10px; }
+.kn-book, .kn-sig { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 14px 16px 14px 18px;
+  border: 0; border-radius: 6px; background: var(--paper); box-shadow: var(--shadow); text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.kn-book::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 3px 3px 0; background: var(--c); }
+.kn-book:active, .kn-sig:active, .kn-shelf:active { transform: scale(.985); }
+.kn-book-title { font-size: 16.5px; line-height: 1.5; }
+.kn-book-by { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+.kn-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.kn-tags i { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); white-space: nowrap; }
+.kn-tags i.kn-st { background: var(--ok-soft); color: var(--ok); }
+.kn-tags i.kn-st.want { background: var(--accent-soft); color: var(--accent); }
+.kn-tags i.kn-st.reading { background: var(--amber-soft); color: var(--amber); }
+.kn-tags i.kn-v { background: var(--accent-soft); color: var(--accent); }
+.kn-tags i.kn-v.mass, .kn-tags i.kn-v.crossing { background: var(--ok-soft); color: var(--ok); }
+.kn-tags i.kn-v.none { background: var(--err-soft); color: var(--err); }
+/* おすすめ */
+.kn-rec { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 8px; background: var(--paper-2); }
+.kn-rec > b { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 15px; color: var(--ink); }
+.kn-rec-when { font-size: 11.5px; color: var(--ink-2); margin-top: -8px; }
+.kn-rec p { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--ink); }
+.kn-rec p.kn-reason { margin-top: -4px; padding: 0 4px; font-size: 12.5px; color: var(--ink-2); }
+/* 詳細(モーダル) */
+.kn-detail { display: flex; flex-direction: column; gap: 12px; color: var(--text); }
+.modal-body .kn-d-title { margin: 0; font-size: 21px; line-height: 1.45; color: var(--text); }
+.kn-d-sub { margin-top: -8px; font-size: 13px; color: var(--text-2); }
+.kn-d-meta { font-size: 12.5px; color: var(--text-3); line-height: 1.7; }
+.kn-block { padding: 12px 14px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.8; }
+.kn-block > b { display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .04em; color: var(--c, var(--accent)); }
+.kn-block.kn-tr { background: var(--accent-soft); }
+.kn-ev { margin-top: 6px; font-size: 13px; line-height: 1.75; }
+.kn-ev-who { display: block; font-size: 12px; font-weight: 700; color: var(--text-2); }
+.kn-frames { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.kn-frames b { flex-basis: 100%; font-size: 12px; letter-spacing: .04em; color: var(--text-2); }
+.kn-frame { padding: 7px 13px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.kn-status { margin-top: 6px; }
+.kn-use, .kn-avg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kn-use > div, .kn-avg > div { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13.5px; line-height: 1.7; }
+.kn-avg > div { font-size: 22px; font-weight: 750; }
+.kn-use small, .kn-avg small { display: block; font-size: 11px; font-weight: 700; color: var(--text-3); letter-spacing: .04em; }
+.kn-persona { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface); }
+.kn-p-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; }
+.kn-p-head i { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--text-3); }
+.kn-scores { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+.kn-scores span { white-space: nowrap; }
+.kn-dots { margin-left: 4px; color: var(--accent); letter-spacing: 1px; font-size: 10px; }
+.kn-dots span { color: var(--border-strong); }
+.kn-p-c { margin-top: 4px; font-size: 13px; line-height: 1.7; }
+/* 先読み(ニュースの本記) */
+.news-new { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--violet) 12%, transparent); font-size: 14px; line-height: 1.75; }
+.news-new b { display: block; font-size: 11.5px; letter-spacing: .04em; color: var(--violet); margin-bottom: 2px; }

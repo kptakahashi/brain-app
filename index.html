@@ -71,14 +71,36 @@
   <!-- ============ 探る ============ -->
   <!-- ============ 知る ============ -->
   <section id="view-news" class="view" hidden>
-    <h2 class="first">今日のインプット<span class="h-note" id="news-date"></span></h2>
-    <div id="news-list" class="cards"></div>
-    <div id="news-report"></div>
-    <div class="btn-row">
-      <button class="ghost" data-action="news-older">前の日</button>
-      <button class="ghost" data-action="news-reload">取り直す</button>
+    <!-- 知るの中の面: 今日(ニュース)/本棚/兆し/パネル。タブを増やさず、ここで切り替える -->
+    <div class="seg know-seg" id="know-seg">
+      <button data-know="news" class="active">今日</button>
+      <button data-know="books">本棚</button>
+      <button data-know="signals">兆し</button>
+      <button data-know="panel">パネル</button>
     </div>
-    <p class="hint">毎朝5時に自動更新。見出しをタップすると要約と「なぜ自分に関係するか」が読めます。</p>
+    <div id="know-news">
+      <h2 class="first">今日のインプット<span class="h-note" id="news-date"></span></h2>
+      <div id="news-list" class="cards"></div>
+      <div id="news-report"></div>
+      <div class="btn-row">
+        <button class="ghost" data-action="news-older">前の日</button>
+        <button class="ghost" data-action="news-reload">取り直す</button>
+      </div>
+      <p class="hint">毎朝5時に自動更新。見出しをタップすると要約と「なぜ自分に関係するか」が読めます。</p>
+    </div>
+    <div id="know-books" class="kn" hidden></div>
+    <div id="know-signals" class="kn" hidden></div>
+    <div id="know-panel" class="kn" hidden>
+      <p class="kn-kicker">PERSONA PANEL</p>
+      <h2 class="kn-hero">パネルにかける</h2>
+      <p class="kn-lead">6人の想定ペルソナが、止まるか・わかるか・欲しいか・広めるかを0〜3で答えます。広がり方の参考で、質の判定ではありません。</p>
+      <label class="fld"><span>対象</span><input id="panel-subject" placeholder="例: 大人がガチャガチャを箱買いする"></label>
+      <label class="fld"><span>説明(任意)</span><textarea id="panel-desc" rows="3" placeholder="どんなものか、誰が・どう使っているか"></textarea></label>
+      <div class="btn-row">
+        <button class="primary" data-action="panel-send">評価を依頼</button>
+      </div>
+      <div id="panel-list"></div>
+    </div>
   </section>
 
   <!-- ============ 引き出し ============ -->
