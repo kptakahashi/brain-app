@@ -617,3 +617,6 @@ body.dr-tabs .dr-menu { opacity: 0; pointer-events: none; }
 /* 先読み(ニュースの本記) */
 .news-new { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--violet) 12%, transparent); font-size: 14px; line-height: 1.75; }
 .news-new b { display: block; font-size: 11.5px; letter-spacing: .04em; color: var(--violet); margin-bottom: 2px; }
+
+.kn-seg { display: flex; gap: 0.8em; font-size: 0.9em; padding: 0.15em 0; }
+.kn-seg-name { flex: 1; word-break: keep-all; overflow-wrap: anywhere; }

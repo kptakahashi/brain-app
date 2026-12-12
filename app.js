@@ -1055,7 +1055,10 @@ async function panelOpen(path) {
     ${s.who_spreads ? `<div class="kn-block"><b>誰が広めるか</b>${esc(s.who_spreads)}</div>` : ""}
     ${s.what_blocks ? `<div class="kn-block"><b>何が止めるか</b>${esc(s.what_blocks)}</div>` : ""}
     ${s.translation ? `<div class="kn-block kn-tr"><b>大衆に届けるなら</b>${esc(s.translation)}</div>` : ""}
-    <div class="kn-block"><b>6人の答え</b>${ps
+    ${Array.isArray(s.by_segment) && s.by_segment.length ? `<div class="kn-block"><b>層ごとの広がり</b>${s.by_segment
+      .map((g) => `<div class="kn-seg"><span class="kn-seg-name">${esc(g.segment || "")}</span><span>大衆型 ${esc(g.mass ?? "-")}</span><span>尖り型 ${esc(g.edge ?? "-")}</span></div>`)
+      .join("")}${Array.isArray(s.reach_segments) && s.reach_segments.length ? `<div class="kn-p-c">多数派まで届く層:${esc(s.reach_segments.join("、"))}</div>` : ""}</div>` : ""}
+    <div class="kn-block"><b>${ps.length}人の答え</b>${ps
       .map((p) => `<div class="kn-persona">
         <div class="kn-p-head">${esc(p.label || p.id)}<i>${p.type === "edge" ? "尖り型" : "大衆型"}</i></div>
         <div class="kn-scores">${PANEL_AXES.map(([k, l]) => `<span>${l}${dots(p[k])}</span>`).join("")}</div>
