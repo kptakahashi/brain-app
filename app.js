@@ -748,7 +748,7 @@ const KN_EMPTY = (title, body) => `<div class="kn-empty"><b>${esc(title)}</b>${e
 // ---- 本棚
 const BOOK_COLORS = {
   strategy: "#b5523b", cognition: "#3f8f8a", problem: "#c8892f", org: "#6f8f3e", leadership: "#7a5c9e", comm: "#3d6fa3",
-  economy: "#8a6a2f", biology: "#4f7f52", category: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b",
+  economy: "#8a6a2f", biology: "#4f7f52", math_physics: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b",
 };
 const BOOK_STATUS = { want: "読みたい", reading: "読んでいる", read: "読んだ" };
 const BOOK_KIND = { original: "原典", expert_pick: "専門家の推薦" };
@@ -782,6 +782,11 @@ async function loadBookRec() {
     last: (done.find(({ d }) => isRec(d)) || {}).d || null,
   };
 }
+
+const isRead = (b) => ((bookStatus || {})[b.id] || {}).status === "read";
+
+/** 買う場所。ASIN は持たないので、書名と著者で Amazon を検索する */
+const amazonUrl = (b) => "https://www.amazon.co.jp/s?i=stripbooks&k=" + encodeURIComponent([b.ja_title || b.title, (b.author || "").split(/[,、&]/)[0]].filter(Boolean).join(" "));
 
 const bookById = (id) => ((bookshelf && bookshelf.books) || []).find((b) => b.id === id);
 
@@ -830,15 +835,22 @@ function drawBooks() {
   const books = (bookshelf && Array.isArray(bookshelf.books) ? bookshelf.books : []);
   const D = bookAt.domain ? domains.find((d) => d.id === bookAt.domain) : null;
   let html;
-  if (D) {
-    const list = books.filter((b) => b.domain === D.id);
+  if (bookAt.domain === "_read") {
+    const list = books.filter(isRead);
+    html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
+      <h2 class="kn-hero">読んだ本</h2>
+      <p class="kn-lead">「読んだ」にした本はここに移り、候補の棚からは消えます。もう一度「読んだ」を押すと棚に戻ります。</p>
+      <div class="kn-books">${list.map(bookCard).join("") || KN_EMPTY("まだありません", "本の詳細で「読んだ」を押すとここに移ります。")}</div>`;
+  } else if (D) {
+    const list = books.filter((b) => b.domain === D.id && !isRead(b));
     html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
       <h2 class="kn-hero" style="--c:${esc(BOOK_COLORS[D.id] || "#8a6a2f")}">${phrase(D.label)}</h2>
       <div class="btn-row"><button class="ghost" data-action="book-rec" data-domain="${esc(D.id)}">この棚からおすすめを聞く</button></div>
       ${recHtml()}
       <div class="kn-books">${list.map(bookCard).join("") || KN_EMPTY("この棚はまだ空です", "毎月1日に本棚の見直しが走り、原典が足されます。")}</div>`;
   } else {
-    const read = (id) => books.filter((b) => b.domain === id && (bookStatus || {})[b.id] && bookStatus[b.id].status === "read").length;
+    const read = (id) => books.filter((b) => b.domain === id && isRead(b)).length;
+    const readAll = books.filter(isRead).length;
     html = `<p class="kn-kicker">BOOKSHELF</p>
       <h2 class="kn-hero">本棚</h2>
       <p class="kn-lead">新しい観点を切り開いた原典と、第一線の専門家が実際に読んでいる本だけを置く棚です。</p>
@@ -848,12 +860,16 @@ function drawBooks() {
         books.length
           ? `<div class="kn-shelves">${domains
               .map((d) => {
-                const n = books.filter((b) => b.domain === d.id).length;
+                const n = books.filter((b) => b.domain === d.id && !isRead(b)).length;
                 return `<button class="kn-shelf" data-action="book-domain" data-id="${esc(d.id)}" style="--c:${esc(BOOK_COLORS[d.id] || "#8a6a2f")}">
                   <span class="kn-shelf-name">${phrase(d.label)}</span>
                   <span class="kn-shelf-n">${n}冊${read(d.id) ? ` ・ 読了${read(d.id)}` : ""}</span></button>`;
               })
-              .join("")}</div>`
+              .join("")}${
+              readAll
+                ? `<button class="kn-shelf" data-action="book-domain" data-id="_read"><span class="kn-shelf-name">読んだ本</span><span class="kn-shelf-n">${readAll}冊</span></button>`
+                : ""
+            }</div>`
           : KN_EMPTY("本棚はまだ空です", "最初の本は、本棚の見直し(毎月1日に自動)で入ります。")
       }`;
   }
@@ -881,6 +897,7 @@ function bookDetail(id) {
     <div class="kn-d-meta">${esc([b.author, b.year, b.ja_note].filter(Boolean).join(" · "))}</div>
     <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}</span>
     ${b.why ? `<div class="kn-block"><b>なぜこの本か</b>${esc(b.why)}</div>` : ""}
+    <div class="btn-row"><a class="ghost kn-buy" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a></div>
     ${evidenceHtml(b.evidence, "根拠")}
     ${framesHtml(b.frames)}
     <div class="kn-block"><b>読書の状態</b>
