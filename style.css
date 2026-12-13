@@ -631,3 +631,10 @@ a.kn-buy { display: block; flex: 1; text-decoration: none; text-align: center; p
   background: rgba(241,230,207,.08) !important; border: 1px solid rgba(201,164,92,.4) !important; color: #f1e6cf !important; font-size: 14px; font-weight: 600; }
 .dr-tool span { font-size: 18px; line-height: 1; color: #c9a45c; }
 .dr-tool svg { width: 15px; height: 15px; fill: #c9a45c; }
+
+/* 横スワイプで面を移った時、払った向きから滑り込ませる */
+@keyframes swipe-in-l { from { opacity: .35; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes swipe-in-r { from { opacity: .35; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+.view.swipe-l { animation: swipe-in-l .22s ease-out; }
+.view.swipe-r { animation: swipe-in-r .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .view.swipe-l, .view.swipe-r { animation: none; } }

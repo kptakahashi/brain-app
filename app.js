@@ -2363,6 +2363,45 @@ $("#explore-seg").addEventListener("click", (e) => {
   renderExploreAll();
 });
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+// ---------------------------------------------------------------- 横スワイプで面を切り替える
+// 知る(ニュース/本/兆し)・調べる(深掘り/パネル)で、左右に払うと隣の面へ移る
+const SWIPE_SUBS = {
+  news: { order: ["news", "books", "signals"], cur: () => knowSub, go: (k) => { setKnowSub(k); renderKnow(); } },
+  explore: { order: ["research", "panel"], cur: () => exploreSub, go: (k) => { setExploreSub(k); renderExploreAll(); } },
+};
+let swipe = null;
+document.addEventListener("touchstart", (e) => {
+  swipe = null;
+  if (e.touches.length !== 1 || !SWIPE_SUBS[view] || !$("#modal").hidden) return;
+  // 入力欄や横にスクロールする場所の上では切り替えない
+  if (e.target.closest("input, textarea, select, audio, [data-noswipe]")) return;
+  for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return;
+  }
+  const t = e.touches[0];
+  swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!swipe) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  const quick = Date.now() - swipe.at < 700;
+  swipe = null;
+  if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+  const S = SWIPE_SUBS[view];
+  if (!S) return;
+  const i = S.order.indexOf(S.cur());
+  const next = S.order[i + (dx < 0 ? 1 : -1)];
+  if (!next) return;
+  S.go(next);
+  navPush();
+  window.scrollTo(0, 0);
+  const sec = $("#view-" + view);
+  sec.classList.remove("swipe-l", "swipe-r");
+  void sec.offsetWidth; // アニメーションをやり直す
+  sec.classList.add(dx < 0 ? "swipe-l" : "swipe-r");
+}, { passive: true });
+
 
 $("#kind-toggle").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
