@@ -611,7 +611,7 @@ function newsRow(it) {
       : "";
   return (
     '<article class="np" data-action="news-detail" data-id="' + esc(it.id || "") + '">' +
-    '<h3 class="np-head">' + esc(it.title || "") + "</h3>" +
+    '<h3 class="np-head">' + esc(it.headline || it.title || "") + "</h3>" +
     '<div class="np-by">' + esc(by) + flag + "</div>" +
     "</article>"
   );
@@ -630,11 +630,13 @@ function newsDetail(id) {
   $("#modal-title").textContent = c.label;
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
   $("#modal-body").innerHTML =
-    '<h3 class="np-head np-head-full" style="--np-c:' + c.color + '">' + esc(it.title || "") + "</h3>" +
+    '<h3 class="np-head np-head-full" style="--np-c:' + c.color + '">' + esc(it.headline || it.title || "") + "</h3>" +
+    (it.headline && it.title && it.headline !== it.title ? '<div class="np-orig">' + esc(it.title) + "</div>" : "") +
     '<div class="np-meta">' + meta + "</div>" +
     (it.whats_new ? '<div class="news-new"><b>従来の見方との違い</b>' + esc(it.whats_new) + "</div>" : "") +
     (it.summary || []).map((s) => '<div class="news-line">' + esc(s) + "</div>").join("") +
     (it.so_what ? '<div class="news-sowhat">' + esc(it.so_what) + "</div>" : "") +
+    outlineHtml(it) +
     (it.bridge ? '<div class="news-bridge">↔ ' + esc(it.bridge) + "</div>" : "") +
     (it.injection_alert
       ? '<div class="news-alert">⚠️ 記事にAIへの指示らしき文が埋め込まれていました: ' + esc(it.injection_alert) + "</div>"
@@ -655,6 +657,25 @@ function newsDetail(id) {
     '<button class="warn" data-action="news-hide" data-id="' + esc(it.id || "") + '">関心がない</button>' +
     "</div>";
   $("#modal").hidden = false;
+}
+
+/** 原文の構成(節ごとの要点)。無い記事(古い日・本文を読めなかった記事)は何も出さない */
+function outlineHtml(it) {
+  const secs = Array.isArray(it.outline) ? it.outline.filter((s) => s && (s.heading || (s.points || []).length)) : [];
+  if (!secs.length) return "";
+  return (
+    '<details class="news-outline" open><summary>原文の構成</summary>' +
+    secs
+      .map(
+        (s) =>
+          '<div class="news-outline-sec"><b>' + esc(s.heading || "") + "</b>" +
+          (Array.isArray(s.points) ? "<ul>" + s.points.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "") +
+          "</div>"
+      )
+      .join("") +
+    (it.outline_partial ? '<div class="news-outline-note">途中までしか読めなかったため、読めた部分の構成です。</div>' : "") +
+    "</details>"
+  );
 }
 
 function newsItem(id) {
