@@ -710,3 +710,6 @@ body.rv-open { overflow: hidden; }
 .ex-qa b { display: block; color: var(--ink-2); font-size: 13px; }
 .ex-raw summary { cursor: pointer; margin: 12px 0 6px; font-weight: 600; }
 #ex-record { width: 100%; }
+button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--paper-2); font: inherit; color: inherit; cursor: pointer; }
+.ex-today { border-left: 4px solid var(--accent, #6b5bd6); }
+.ex-note-row { margin: 0 0 10px; }
