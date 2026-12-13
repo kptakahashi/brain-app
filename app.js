@@ -958,9 +958,9 @@ function ownedListHtml(own) {
   const q = bookKey(ownedFilter);
   const hits = q ? own.filter((o) => bookKey(o.title + (o.author || "")).includes(q)) : own;
   return hits
-    .map((o) => `<div class="kn-owned-row"><span class="kn-owned-t">${esc(o.title)}</span><span class="kn-owned-m">${esc(
+    .map((o) => `<button class="kn-owned-row" data-action="owned-detail" data-id="${esc(o.title)}"><span class="kn-owned-t">${esc(o.title)}</span><span class="kn-owned-m">${esc(
       [o.author, o.format === "kindle" ? "Kindle" : o.source === "amazon" ? "紙の本" : "本棚の写真", o.bought].filter(Boolean).join(" · ")
-    )}</span></div>`)
+    )}</span></button>`)
     .join("") || '<div class="kn-owned-row"><span class="kn-owned-m">該当する本はありません</span></div>';
 }
 document.addEventListener("input", (e) => {
@@ -1091,7 +1091,8 @@ function sigDetail(id) {
     ${evidenceHtml(c.foresight, "将来予測をする人の見解")}
     ${framesHtml(c.frames)}
     <div class="btn-row"><button class="primary" data-action="sig-deep" data-id="${esc(it.id)}">リサーチする</button>
-      <button class="ghost" data-action="sig-panel" data-id="${esc(it.id)}">ペルソナ評価を依頼</button></div>
+      <button class="ghost" data-action="sig-panel" data-id="${esc(it.id)}">ペルソナ評価を依頼</button>
+      <button class="ghost" data-action="ex-start" data-k="signal" data-id="${esc(it.id)}">説明の練習</button></div>
   </div>`;
   $("#modal").hidden = false;
 }
@@ -1575,14 +1576,19 @@ async function openResearch(path) {
   }
 }
 
+let rvDoc = null; // 全画面で開いているリサーチの依頼
 function showViewer(d, html) {
+  rvDoc = d;
   const r = d.result || {};
   $("#rv-title").textContent = r.title || d.title || "リサーチ結果";
   const foot = $("#rv-foot");
   const q = rsQuestion(d);
-  foot.hidden = !(rsMode(d) === "quick" && q);
+  const quick = rsMode(d) === "quick" && q;
+  foot.hidden = false;
   // eslint-disable-next-line no-unsanitized/property -- 差し込む値は esc() 済み
-  foot.innerHTML = foot.hidden ? "" : `<span class="rv-note">簡易版の結果です(読んだのは数ページだけ)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">標準版で今夜調べ直す</button>`;
+  foot.innerHTML =
+    (quick ? `<span class="rv-note">簡易版の結果です(読んだのは数ページだけ)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">標準版で今夜調べ直す</button>` : "") +
+    `<button class="ghost small" data-action="ex-start" data-k="research" data-id="${esc(d.id || "")}">説明の練習</button>`;
   const fr = $("#rv-frame");
   fr.onload = () => wireViewerFrame(fr);
   fr.srcdoc = html;
@@ -1650,6 +1656,7 @@ async function renderLearn() {
             ? `<button class="ok" data-action="play" data-file="${esc(a.file)}" data-title="${esc(a.title)}">▶ 再生</button>
                <button data-action="audio-del" data-file="${esc(a.file)}">端末から消す</button>`
             : `<button class="ok" data-action="audio-dl" data-file="${esc(a.file)}" data-title="${esc(a.title)}">ダウンロード</button>`}
+          <button data-action="ex-start" data-k="audio" data-id="${esc(a.id)}">説明の練習</button>
           <button class="warn" data-action="audio-delete-all" data-id="${esc(a.id)}" data-file="${esc(a.file)}" data-title="${esc(a.title)}">GitHubからも削除</button>
         </div></div>`;
       })
@@ -1995,7 +2002,55 @@ let explainOpen = null; // 始めたが、記録をまだ送っていない練�
 let practiceIndex = null;
 let practicePending = [];
 
-function exMaterial(k, id) {
+const exNoteText = {}; // 開いたノートの本文(path → 本文)
+/** ノートの本文から、要点として渡す部分を取り出す(前書き・関連の節・リンク記法を除く) */
+function notePoints(text) {
+  const body = String(text || "")
+    .replace(/^---[\s\S]*?\n---\n/, "")
+    .split(/\n##\s*(関連|参考|出典)/)[0]
+    .replace(/!\[\[[^\]]*\]\]/g, "")
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  return body.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).filter((l) => l.length > 6).slice(0, 12);
+}
+async function noteMaterial(path, title) {
+  let text = exNoteText[path];
+  if (text == null) {
+    const f = await GH.getFile(path);
+    text = f ? f.text : "";
+    exNoteText[path] = text;
+  }
+  return { kind: "note", ref: path, title: title || path.split("/").pop().replace(/\.md$/, ""), source: "引き出しのノート", points: notePoints(text) };
+}
+async function exMaterial(k, id) {
+  if (k === "note") return noteMaterial(id);
+  if (k === "audio") {
+    const a = (playlist || []).find((x) => x.id === id);
+    if (!a) return null;
+    const m = a.note ? await noteMaterial(a.note, a.title.replace(/^音声解説[:：]\s*/, "")) : { kind: "audio", ref: id, title: a.title, source: "", points: [] };
+    return { ...m, source: "聴いた音声" };
+  }
+  if (k === "research") {
+    const d = rvDoc && rvDoc.id === id ? rvDoc : null;
+    if (!d) return null;
+    const r = d.result || {};
+    const q = (d.payload && d.payload.question) || "";
+    return { kind: k, ref: id, title: r.title || d.title || "", source: "調べた結果", points: [q && "問い: " + q, r.answer].filter(Boolean) };
+  }
+  if (k === "signal") {
+    const it = sigById(id);
+    if (!it) return null;
+    return {
+      kind: k, ref: id, title: it.title || "", source: SIG_LABEL,
+      points: [it.intended_use && "本来の使い方: " + it.intended_use, it.observed_use && "実際の使われ方: " + it.observed_use, it.why && "そう使う理由(仮説): " + it.why].filter(Boolean),
+      hint: "なぜ人がこの使い方を始めたのかを、私の仮説として説明します。",
+    };
+  }
+  if (k === "owned") {
+    const o = (bookOwned || []).find((x) => x.title === id);
+    if (!o) return null;
+    return { kind: k, ref: id, title: "『" + o.title + "』", source: o.author || "", points: [], book: true };
+  }
   if (k === "news") {
     const it = newsItem(id);
     if (!it) return null;
@@ -2023,7 +2078,7 @@ function explainPrompt(m, id) {
 題材: ${m.title}${m.source ? "(" + m.source + ")" : ""}
 練習ID: ${id}
 題材の要点(私の説明とのずれを確かめるためのものです。私には先に言わないでください):
-${pts || "- (要点なし)"}${m.book ? "\n- この本について、あなたが知っている内容も使ってください" : ""}
+${pts || "- (要点なし)"}${m.book ? "\n- この本について、あなたが知っている内容も使ってください" : ""}${m.hint ? "\n- " + m.hint : ""}
 
 進め方:
 1. 最初は「どうぞ、説明してください」とだけ言ってください。私は題材を見ずに、初めて聞く後輩に説明するつもりで話します。
@@ -2046,7 +2101,8 @@ ${pts || "- (要点なし)"}${m.book ? "\n- この本について、あなたが
 }
 
 async function exStart(k, id) {
-  const m = exMaterial(k, id);
+  let m = null;
+  try { m = await exMaterial(k, id); } catch {}
   if (!m) return toast("題材を読み込めませんでした。");
   const pid = "x" + stamp();
   const text = explainPrompt(m, pid);
@@ -2071,6 +2127,8 @@ async function renderExplain() {
   if (!explainOpen) explainOpen = (await DB.get("explainOpen")) || [];
   if (!practiceIndex) practiceIndex = (await DB.get("practiceIndex")) || null;
   drawExplain();
+  await exBuildPool();
+  drawExplain();
   try {
     const [{ data }, pend] = await Promise.all([GH.getJSON(P.practiceIndex, []), readTasks(P.pending, "explain", 6).catch(() => [])]);
     practiceIndex = Array.isArray(data) ? data : [];
@@ -2082,7 +2140,49 @@ async function renderExplain() {
   if (view === "think") drawExplain();
 }
 
+// ---- 今日の1問: 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む
+let exTodayShift = 0;
+let exPool = [];
+async function exBuildPool() {
+  const pool = [];
+  try {
+    if (!newsData) newsData = (await GH.getJSON(P.newsLatest, null)).data;
+  } catch {}
+  try {
+    if (!signalsData) signalsData = (await GH.getJSON(P.signalsLatest, null)).data;
+  } catch {}
+  if (!bookshelf) bookshelf = await DB.get("bookshelf");
+  if (!bookStatus) bookStatus = (await DB.get("bookStatus")) || {};
+  if (!bookOwned) bookOwned = await DB.get("bookOwned");
+  if (!drawerData) drawerData = await DB.get("drawerData");
+  for (const it of (newsData && newsData.items) || []) pool.push({ k: "news", id: it.id, title: it.headline || it.title, label: "ニュース" });
+  for (const it of (signalsData && signalsData.items) || []) pool.push({ k: "signal", id: it.id, title: it.title, label: SIG_LABEL });
+  for (const b of ((bookshelf && bookshelf.books) || []).filter(isRead)) pool.push({ k: "book", id: b.id, title: "『" + (b.ja_title || b.title) + "』", label: "読んだ本" });
+  for (const o of bookOwned || []) pool.push({ k: "owned", id: o.title, title: "『" + o.title + "』", label: "手元にある本" });
+  for (const d of drawerData || []) for (const b of d.boxes) for (const c of b.cards) pool.push({ k: "frame", id: c.word, title: c.word, label: "引き出しのカード" });
+  for (const a of playlist || []) pool.push({ k: "audio", id: a.id, title: a.title.replace(/^音声解説[:：]\s*/, ""), label: "聴いた音声" });
+  // 種類ごとに分け、日ごとに種類を回す(本が数百冊あっても本ばかりにならないように)
+  const done = new Set((practiceIndex || []).map((r) => r.title));
+  const byKind = {};
+  for (const x of pool) if (x.title && !done.has(x.title)) (byKind[x.label] = byKind[x.label] || []).push(x);
+  exPool = Object.values(byKind);
+}
+function exToday() {
+  if (!exPool.length) return null;
+  const day = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) + exTodayShift;
+  const group = exPool[day % exPool.length];
+  return group[(day * 7919) % group.length];
+}
+
 function drawExplain() {
+  const t = exToday();
+  const today = t
+    ? `<div class="card ex-today"><div class="meta">今日の1問・${esc(t.label)}</div>
+      <div class="title">${esc(t.title)}</div>
+      <div class="meta">この題材を、見ずに1分で説明してください。</div>
+      <div class="btn-row"><button class="primary" data-action="ex-start" data-k="${esc(t.k)}" data-id="${esc(t.id)}">説明の練習を始める</button>
+        <button class="ghost" data-action="ex-next">別の題材にする</button></div></div>`
+    : "";
   const open = (explainOpen || [])
     .map((x) => `<div class="card ex-open">
       <div class="title">${esc(x.title)}</div>
@@ -2103,8 +2203,8 @@ function drawExplain() {
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-list").innerHTML =
-    open + pend + done ||
-    `<p class="hint">ニュース・本・引き出しのカードにある「説明の練習」を押すと、ここに練習が出ます。</p>`;
+    today + open + pend + done ||
+    `<p class="hint">「説明の練習」を押すと、ここに練習が出ます。</p>`;
 }
 
 function exPasteModal(id, text) {
@@ -2569,9 +2669,12 @@ async function openNote(path) {
     toast("読み込み中…", 1200);
     const f = await GH.getFile(path);
     if (!f) return toast("ノートが見つかりません。");
+    exNoteText[path] = f.text;
     $("#modal-title").textContent = path.split("/").pop().replace(/\.md$/, "");
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
-    $("#modal-body").innerHTML = mdToHtml(f.text);
+    $("#modal-body").innerHTML =
+      `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
+      mdToHtml(f.text);
     $("#modal").hidden = false;
   } catch (e) {
     toast(e.message);
@@ -2907,6 +3010,16 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "ex-start") exStart(el.dataset.k, el.dataset.id);
   else if (a === "ex-paste") exPasteModal(el.dataset.id, "");
+  else if (a === "ex-next") { exTodayShift++; drawExplain(); }
+  else if (a === "owned-detail") {
+    const o = (bookOwned || []).find((x) => x.title === el.dataset.id);
+    if (!o) return;
+    $("#modal-title").textContent = "手元にある本";
+    $("#modal-body").innerHTML = `<div class="kn-detail"><h3 class="kn-d-title">${esc(o.title)}</h3>
+      <div class="kn-d-meta">${esc([o.author, o.format === "kindle" ? "Kindle" : o.source === "amazon" ? "紙の本" : "本棚の写真から", o.bought && o.bought + "年に購入"].filter(Boolean).join(" · "))}</div>
+      <div class="btn-row"><button class="primary" data-action="ex-start" data-k="owned" data-id="${esc(o.title)}">説明の練習</button></div></div>`;
+    $("#modal").hidden = false;
+  }
   else if (a === "ex-send") exSend(el.dataset.id);
   else if (a === "ex-open") exOpen(el.dataset.path);
   else if (a === "ex-drop") {
