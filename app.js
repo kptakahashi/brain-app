@@ -130,7 +130,7 @@ async function boot() {
 async function handleSharedIntake() {
   const u = new URL(location.href);
   if (!u.searchParams.has("share")) return;
-  history.replaceState(null, "", "./");
+  history.replaceState(history.state, "", "./");
   let data = null;
   try {
     const c = await caches.open("brain-share");
@@ -443,6 +443,7 @@ function switchView(v) {
   const tab = VIEW_PARENT[v] || v;
   $$("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === tab));
   $$(".view").forEach((el) => (el.hidden = el.id !== "view-" + v));
+  navPush();
   refresh();
 }
 $$("#tabbar button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
@@ -911,7 +912,7 @@ function drawBooks() {
 
 function bookGo(domain) {
   bookAt.domain = domain;
-  history.pushState({ bk: domain }, "");
+  navPush();
   drawBooks();
   window.scrollTo(0, 0);
 }
@@ -1671,20 +1672,62 @@ function fitText(root) {
 /** 引き出しの中を移る。端末の「戻る」で1つ前に戻れるよう履歴に積む */
 function drawerGo(next) {
   Object.assign(drawerAt, next);
-  history.pushState({ dr: { ...drawerAt } }, "");
+  navPush();
   renderDrawer();
 }
+
+// ---------------------------------------------------------------- 端末の「戻る」
+// 画面(タブ・知る/調べるの面・本棚の棚・引き出しの位置)が変わるたびに履歴に積み、
+// 「戻る」でその1つ前の画面に戻す。開いている記事やノート(モーダル)は「戻る」で閉じる。
+let navRestoring = false;
+function screenState() {
+  return {
+    v: view,
+    ks: view === "news" ? knowSub : null,
+    bk: view === "news" && knowSub === "books" ? bookAt.domain : null,
+    ex: view === "explore" ? exploreSub : null,
+    dr: view === "drawer" ? { ...drawerAt } : null,
+  };
+}
+const screenKey = (st) => JSON.stringify([st.v, st.ks, st.bk, st.ex, st.dr]);
+function navPush() {
+  if (navRestoring) return;
+  const st = screenState();
+  if (!history.state || !history.state.v) return history.replaceState(st, ""); // 起動直後の1枚目
+  if (screenKey(history.state) === screenKey(st)) return;
+  history.pushState(st, "");
+}
+/** モーダルを開いたら履歴に1つ積む(「戻る」で閉じられるように) */
+new MutationObserver(() => {
+  if (!$("#modal").hidden && !(history.state && history.state.modal)) history.pushState({ ...screenState(), modal: true }, "");
+}).observe($("#modal"), { attributes: true, attributeFilter: ["hidden"] });
+/** ×や外側で閉じた時は、積んだ分を戻す */
+function closeModal() {
+  if (!$("#modal").hidden && history.state && history.state.modal) history.back();
+  else $("#modal").hidden = true;
+}
 window.addEventListener("popstate", (e) => {
-  if (!$("#modal").hidden) { $("#modal").hidden = true; return; }
-  if (view === "news" && knowSub === "books") {
-    bookAt.domain = (e.state && e.state.bk) || null;
-    drawBooks();
-    return;
+  const st = e.state;
+  const wasModal = !$("#modal").hidden;
+  if (wasModal) $("#modal").hidden = true;
+  if (!st || !st.v) return;
+  const same = screenKey(st) === screenKey(screenState());
+  if (same && !wasModal) { history.back(); return; } // 見た目の変わらない履歴は飛ばす
+  if (same) return;
+  navRestoring = true;
+  try {
+    if (st.ks) setKnowSub(st.ks);
+    if (st.ex) exploreSub = st.ex;
+    bookAt.domain = st.bk || null;
+    Object.assign(drawerAt, st.dr || { d: null, b: null, c: null });
+    if (st.v !== view) switchView(st.v);
+    else if (view === "news") { if (knowSub === "books") drawBooks(); else renderKnow(); }
+    else if (view === "explore") renderExploreAll();
+    else if (view === "drawer") renderDrawer();
+    window.scrollTo(0, 0);
+  } finally {
+    navRestoring = false;
   }
-  if (view !== "drawer") return;
-  const st = e.state && e.state.dr;
-  Object.assign(drawerAt, st || { d: null, b: null, c: null });
-  renderDrawer();
 });
 const slideCache = {};
 const figCache = {};
@@ -1991,7 +2034,6 @@ async function openNote(path) {
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
     $("#modal-body").innerHTML = mdToHtml(f.text);
     $("#modal").hidden = false;
-    history.pushState({ ...(history.state || {}), note: true }, "");
   } catch (e) {
     toast(e.message);
   }
@@ -2150,8 +2192,9 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "book-domain") bookGo(el.dataset.id);
   else if (a === "book-go") {
-    if (history.state && "bk" in history.state) history.back();
-    else { bookAt.domain = null; drawBooks(); }
+    bookAt.domain = null;
+    navPush();
+    drawBooks();
   }
   else if (a === "book-detail") bookDetail(el.dataset.id);
   else if (a === "book-status") setBookStatus(el.dataset.id, el.dataset.s);
@@ -2300,26 +2343,26 @@ document.addEventListener("click", async (ev) => {
   else if (a === "dr-listen-wait") toast("作成中です。出来上がると、ここが「音声解説を聞く」に変わります。", 4000);
   else if (a === "dr-card") drawerGo({ b: el.dataset.b, c: Number(el.dataset.i) });
   else if (a === "dr-go") {
-    if (history.state && history.state.dr) history.back();
-    else { Object.assign(drawerAt, drawerAt.c !== null ? { b: null, c: null } : { d: null, b: null, c: null }); renderDrawer(); }
+    drawerGo(drawerAt.c !== null ? { b: null, c: null } : { d: null, b: null, c: null });
   }
-  else if (a === "modal-close" && history.state && history.state.note) history.back();
-  else if (a === "modal-close") $("#modal").hidden = true;
+  else if (a === "modal-close") closeModal();
 });
 
 $("#know-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   setKnowSub(b.dataset.know);
+  navPush();
   window.scrollTo(0, 0);
   renderKnow();
 });
 $("#explore-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   setExploreSub(b.dataset.ex);
+  navPush();
   window.scrollTo(0, 0);
   renderExploreAll();
 });
-$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
+$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 
 $("#kind-toggle").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
