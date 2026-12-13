@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
@@ -68,15 +68,13 @@
 
 <main id="main" hidden>
 
-  <!-- ============ 探る ============ -->
   <!-- ============ 知る ============ -->
   <section id="view-news" class="view" hidden>
-    <!-- 知るの中の面: 今日(ニュース)/本棚/兆し/パネル。タブを増やさず、ここで切り替える -->
+    <!-- 知る = アプリから自分に入ってくるもの: ニュース/本/兆し。深掘りは「調べる」へ渡す -->
     <div class="seg know-seg" id="know-seg">
-      <button data-know="news" class="active">今日</button>
-      <button data-know="books">本棚</button>
+      <button data-know="news" class="active">ニュース</button>
+      <button data-know="books">本</button>
       <button data-know="signals">兆し</button>
-      <button data-know="panel">パネル</button>
     </div>
     <div id="know-news">
       <h2 class="first">今日のインプット<span class="h-note" id="news-date"></span></h2>
@@ -90,17 +88,6 @@
     </div>
     <div id="know-books" class="kn" hidden></div>
     <div id="know-signals" class="kn" hidden></div>
-    <div id="know-panel" class="kn" hidden>
-      <p class="kn-kicker">PERSONA PANEL</p>
-      <h2 class="kn-hero">パネルにかける</h2>
-      <p class="kn-lead">24人の想定ペルソナ(12の層×大衆型・尖り型)が、止まるか・わかるか・欲しいか・広めるかを0〜3で答えます。広がり方の参考で、質の判定ではありません。</p>
-      <label class="fld"><span>対象</span><input id="panel-subject" placeholder="例: 大人がガチャガチャを箱買いする"></label>
-      <label class="fld"><span>説明(任意)</span><textarea id="panel-desc" rows="3" placeholder="どんなものか、誰が・どう使っているか"></textarea></label>
-      <div class="btn-row">
-        <button class="primary" data-action="panel-send">評価を依頼</button>
-      </div>
-      <div id="panel-list"></div>
-    </div>
   </section>
 
   <!-- ============ 引き出し ============ -->
@@ -108,8 +95,15 @@
     <div id="drawer-root" class="dr-room"></div>
   </section>
 
+  <!-- ============ 調べる ============ -->
   <section id="view-explore" class="view" hidden>
-    <h2 class="first">ディープリサーチ<span class="h-note">外の知を取り込む</span></h2>
+    <!-- 調べる = 深掘りしたい時。自由に問いを書くか、知るの「調べる」から問いを受け取る -->
+    <div class="seg know-seg" id="explore-seg">
+      <button data-ex="research" class="active">深掘り</button>
+      <button data-ex="panel">パネル</button>
+    </div>
+    <div id="explore-research">
+    <h2 class="first">深掘りする<span class="h-note">問いを投げて調べてもらう</span></h2>
     <div class="input-card">
       <textarea id="research-q" rows="3" placeholder="気になる問いを投げる(例: 習慣形成の66日説は学術的に本当か)"></textarea>
     </div>
@@ -128,10 +122,24 @@
     <div id="explore-tasks" class="cards"></div>
     <h2>最近のリサーチノート</h2>
     <div id="research-notes" class="cards"></div>
+    </div>
+    <div id="explore-panel" class="kn" hidden>
+      <p class="kn-kicker">PERSONA PANEL</p>
+      <h2 class="kn-hero">パネルにかける</h2>
+      <p class="kn-lead">24人の想定ペルソナ(12の層×大衆型・尖り型)が、止まるか・わかるか・欲しいか・広めるかを0〜3で答えます。広がり方の参考で、質の判定ではありません。</p>
+      <label class="fld"><span>対象</span><input id="panel-subject" placeholder="例: 大人がガチャガチャを箱買いする"></label>
+      <label class="fld"><span>説明(任意)</span><textarea id="panel-desc" rows="3" placeholder="どんなものか、誰が・どう使っているか"></textarea></label>
+      <div class="btn-row">
+        <button class="primary" data-action="panel-send">評価を依頼</button>
+      </div>
+      <div id="panel-list"></div>
+    </div>
   </section>
 
   <!-- ============ 記録 ============ -->
   <section id="view-capture" class="view" hidden>
+    <button class="sub-back" data-action="sub-back">← 引き出しに戻る</button>
+    <h2 class="first">引き出しに入れる<span class="h-note">読んだもの・考えたことを足す</span></h2>
     <div class="seg" id="kind-toggle">
       <button data-kind="input" class="active">素材<small>読んだ・観た</small></button>
       <button data-kind="thought">自分の考え<small>気づき・仮説</small></button>
@@ -154,6 +162,8 @@
 
   <!-- ============ 聴く ============ -->
   <section id="view-learn" class="view" hidden>
+    <button class="sub-back" data-action="sub-back">← 引き出しに戻る</button>
+    <h2 class="first">音声で聴く<span class="h-note">引き出しの中身を耳で</span></h2>
     <div class="input-card">
       <input id="learn-topic" placeholder="テーマから音声を依頼(例: 認知的不協和を復習)">
     </div>
@@ -190,6 +200,7 @@
 
   <!-- ============ 鍛える ============ -->
   <section id="view-train" class="view" hidden>
+    <button class="sub-back" data-action="sub-back">← 考えるに戻る</button>
     <div id="train-home">
       <div id="train-stats" class="stat-row"></div>
       <div class="btn-row">
@@ -216,6 +227,12 @@
 
   <!-- ============ 対話 ============ -->
   <section id="view-think" class="view" hidden>
+    <p class="hint tight">考えるタブは中身を整理中です。いまは対話と、カードで鍛える練習をここに置いています。</p>
+    <div class="card clickable" data-action="goto" data-view="train">
+      <div class="title">鍛える<span id="train-badge" class="nav-badge inline" hidden></span></div>
+      <div class="meta">コンセプトワードを間隔反復で思い出す、1日5分の練習</div>
+    </div>
+    <h2>対話する</h2>
     <div class="input-card">
       <textarea id="think-topic" rows="3" placeholder="考えたい事象・テーマ(例: ゴルフ場の若年層離れを深掘りしたい)"></textarea>
     </div>
@@ -248,12 +265,9 @@
 
 <nav id="tabbar" hidden>
   <button data-view="news" class="active"><svg><use href="#i-globe"/></svg>知る<span id="news-badge" class="nav-badge" hidden></span></button>
+  <button data-view="explore"><svg><use href="#i-scope"/></svg>調べる</button>
   <button data-view="drawer"><svg><use href="#i-drawer"/></svg>引き出し</button>
-  <button data-view="explore"><svg><use href="#i-scope"/></svg>探る</button>
-  <button data-view="capture"><svg><use href="#i-pen"/></svg>記す</button>
-  <button data-view="learn"><svg><use href="#i-headphones"/></svg>聴く</button>
-  <button data-view="train"><svg><use href="#i-dumbbell"/></svg>鍛える<span id="train-badge" class="nav-badge" hidden></span></button>
-  <button data-view="think"><svg><use href="#i-chat"/></svg>考える</button>
+  <button data-view="think"><svg><use href="#i-chat"/></svg>考える<span id="think-badge" class="nav-badge" hidden></span></button>
 </nav>
 
 <div id="modal" class="modal" hidden>
@@ -268,7 +282,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="gh.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

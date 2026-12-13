@@ -435,8 +435,7 @@ nav#tabbar button.active { color: var(--accent); }
 
 /* ---------------- 引き出し(伝説のコンサルタントの書斎。ミッドセンチュリーのウォールナット目録棚＋真鍮) */
 body.dr-immersive #app-header { display: none !important; }
-body.dr-immersive nav#tabbar { transform: translateY(110%); transition: transform .35s cubic-bezier(.32,.72,0,1); }
-body.dr-immersive.dr-tabs nav#tabbar { transform: none; }
+/* 引き出しでも下のタブは出したままにする(v31) */
 body.dr-immersive #player { display: none !important; }
 #view-drawer { padding: 0; }
 .dr-room { position: fixed; inset: 0; z-index: 25; overflow-y: auto; -webkit-overflow-scrolling: touch; color: #f1e6cf;
@@ -621,3 +620,14 @@ body.dr-tabs .dr-menu { opacity: 0; pointer-events: none; }
 .kn-seg { display: flex; gap: 0.8em; font-size: 0.9em; padding: 0.15em 0; }
 .kn-seg-name { flex: 1; word-break: keep-all; overflow-wrap: anywhere; }
 a.kn-buy { display: block; flex: 1; text-decoration: none; text-align: center; padding: 13px 18px; border-radius: 13px; font-size: 14px; font-weight: 650; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }
+
+
+/* ---------------- タブ再編(知る/調べる/引き出し/考える)。引き出し・考えるの中の画面に戻るボタン */
+.sub-back { display: inline-flex; align-items: center; margin: 0 0 6px; padding: 8px 14px; min-height: 40px; border-radius: 20px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.nav-badge.inline { position: static; display: inline-flex; margin-left: 8px; vertical-align: middle; }
+.nav-badge.inline[hidden] { display: none; }
+.dr-tools { display: flex; gap: 10px; margin-top: 6px; }
+.dr-tool { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 12px; border-radius: 12px;
+  background: rgba(241,230,207,.08) !important; border: 1px solid rgba(201,164,92,.4) !important; color: #f1e6cf !important; font-size: 14px; font-weight: 600; }
+.dr-tool span { font-size: 18px; line-height: 1; color: #c9a45c; }
+.dr-tool svg { width: 15px; height: 15px; fill: #c9a45c; }

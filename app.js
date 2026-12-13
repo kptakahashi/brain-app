@@ -323,9 +323,12 @@ async function updatePendingBadge() {
   badge.textContent = parts.join(" / ");
   badge.dataset.action = "goto-explore";
   const due = cards.filter((c) => (c.srs?.due || "9999") <= today()).length;
-  const tb = $("#train-badge");
-  tb.hidden = !due;
-  tb.textContent = due > 99 ? "99+" : due;
+  for (const id of ["#train-badge", "#think-badge"]) {
+    const tb = $(id);
+    if (!tb) continue;
+    tb.hidden = !due;
+    tb.textContent = due > 99 ? "99+" : due;
+  }
 }
 
 // ---------------------------------------------------------------- 送信キュー(オフライン対応)
@@ -430,12 +433,15 @@ async function listTasks() {
 }
 
 // ---------------------------------------------------------------- タブ
+// タブは 知る / 調べる / 引き出し / 考える の4つ。
+// 記す(引き出しに入れる)と聴く(音声)は引き出しの中の画面、鍛えるは考えるの中の画面。
+const VIEW_PARENT = { capture: "drawer", learn: "drawer", train: "think" };
 function switchView(v) {
   view = v;
-  // 引き出しは全画面。ヘッダーとタブを隠し、下の「メニュー」でタブを出す
+  // 引き出しは全画面。ヘッダーだけ隠し、下のタブは出したままにする
   document.body.classList.toggle("dr-immersive", v === "drawer");
-  document.body.classList.remove("dr-tabs");
-  $$("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+  const tab = VIEW_PARENT[v] || v;
+  $$("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === tab));
   $$(".view").forEach((el) => (el.hidden = el.id !== "view-" + v));
   refresh();
 }
@@ -449,8 +455,34 @@ async function refresh() {
     else if (view === "learn") await renderLearn();
     else if (view === "think") await renderThink();
     else if (view === "drawer") await renderDrawer({ reload: true });
-    else if (view === "explore") await renderExplore();
+    else if (view === "explore") await renderExploreAll();
   } catch {}
+}
+
+// 調べるの中の面: 深掘り / パネル
+let exploreSub = "research";
+function setExploreSub(sub) {
+  exploreSub = sub === "panel" ? "panel" : "research";
+  $$("#explore-seg button").forEach((b) => b.classList.toggle("active", b.dataset.ex === exploreSub));
+  $("#explore-research").hidden = exploreSub !== "research";
+  $("#explore-panel").hidden = exploreSub !== "panel";
+}
+async function renderExploreAll() {
+  setExploreSub(exploreSub);
+  if (exploreSub === "panel") await renderPanel();
+  else await renderExplore();
+}
+
+/** 知るから「調べる」へ問いを渡す。すぐ依頼せず、問いを入れた状態で開いて手直しできるようにする */
+function goResearch(question) {
+  $("#modal").hidden = true;
+  exploreSub = "research";
+  switchView("explore");
+  const q = $("#research-q");
+  q.value = question;
+  window.scrollTo(0, 0);
+  q.focus();
+  toast("問いを入れました。手直しして「リサーチを依頼」を押してください。", 4500);
 }
 
 
@@ -617,7 +649,7 @@ function newsDetail(id) {
     (safeUrl(url)
       ? '<a class="news-open" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">記事を開く</a>'
       : "") +
-    '<button data-action="news-deep" data-id="' + esc(it.id || "") + '">深掘る</button>' +
+    '<button data-action="news-deep" data-id="' + esc(it.id || "") + '">調べる</button>' +
     '<button class="warn" data-action="news-hide" data-id="' + esc(it.id || "") + '">興味なし</button>' +
     "</div>";
   $("#modal").hidden = false;
@@ -671,22 +703,22 @@ async function newsOlder() {
 }
 
 
-// ---------------------------------------------------------------- 知るの面(今日/本棚/兆し/パネル)
+// ---------------------------------------------------------------- 知るの面(ニュース/本/兆し)
 // タブを増やさず、知るの上の切り替えで移る。どれも「外から理解の材料を入れる」もの
 let knowSub = localStorage.getItem("brain.know.sub") || "news";
+if (!["news", "books", "signals"].includes(knowSub)) knowSub = "news";
 
 function setKnowSub(sub) {
   knowSub = sub;
   try { localStorage.setItem("brain.know.sub", sub); } catch {}
   $$("#know-seg button").forEach((b) => b.classList.toggle("active", b.dataset.know === sub));
-  for (const k of ["news", "books", "signals", "panel"]) $("#know-" + k).hidden = k !== sub;
+  for (const k of ["news", "books", "signals"]) $("#know-" + k).hidden = k !== sub;
 }
 
 async function renderKnow() {
   setKnowSub(knowSub);
   if (knowSub === "books") await renderBooks();
   else if (knowSub === "signals") await renderSignals();
-  else if (knowSub === "panel") await renderPanel();
   else await renderNews();
 }
 
@@ -897,7 +929,8 @@ function bookDetail(id) {
     <div class="kn-d-meta">${esc([b.author, b.year, b.ja_note].filter(Boolean).join(" · "))}</div>
     <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}</span>
     ${b.why ? `<div class="kn-block"><b>なぜこの本か</b>${esc(b.why)}</div>` : ""}
-    <div class="btn-row"><a class="ghost kn-buy" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a></div>
+    <div class="btn-row"><a class="ghost kn-buy" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a>
+      <button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">調べる</button></div>
     ${evidenceHtml(b.evidence, "根拠")}
     ${framesHtml(b.frames)}
     <div class="kn-block"><b>読書の状態</b>
@@ -993,7 +1026,8 @@ function sigDetail(id) {
     ${evidenceHtml(it.evidence, "見つけた場所")}
     ${evidenceHtml(c.foresight, "先読みの人の見立て")}
     ${framesHtml(c.frames)}
-    <div class="btn-row"><button class="primary" data-action="sig-panel" data-id="${esc(it.id)}">パネルにかける</button></div>
+    <div class="btn-row"><button class="primary" data-action="sig-deep" data-id="${esc(it.id)}">調べる</button>
+      <button class="ghost" data-action="sig-panel" data-id="${esc(it.id)}">パネルにかける</button></div>
   </div>`;
   $("#modal").hidden = false;
 }
@@ -1019,7 +1053,7 @@ async function renderPanel() {
       return;
     }
   }
-  if (view === "news" && knowSub === "panel") drawPanel();
+  if (view === "explore" && exploreSub === "panel") drawPanel();
 }
 
 function panelPath(p) {
@@ -1090,8 +1124,8 @@ async function requestPanel(subject, description, source) {
   if (!subject) return toast("対象を入力してください");
   const task = await createTask("panel", subject.slice(0, 50), { subject, description: description || "", source }, { stay: true });
   if (!task) return;
-  toast("パネルに依頼しました。結果はパネルの面に出ます(目安10分)。", 5000);
-  if (view === "news" && knowSub === "panel") renderPanel();
+  toast("パネルに依頼しました。結果は調べるのパネルに出ます(目安10分)。", 5000);
+  if (view === "explore" && exploreSub === "panel") renderPanel();
 }
 
 // ---------------------------------------------------------------- 記録
@@ -1877,11 +1911,14 @@ async function renderDrawer(opts = {}) {
           .join("")}</div>
         <div class="dr-legs" aria-hidden="true"><i></i><i></i></div>
       </div>
-      <p class="dr-hint">気になる引き出しを、どうぞ。</p>`;
+      <p class="dr-hint">気になる引き出しを、どうぞ。</p>
+      <div class="dr-tools">
+        <button class="dr-tool" data-action="goto" data-view="capture"><span>＋</span>追加する</button>
+        <button class="dr-tool" data-action="goto" data-view="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>音声で聴く</button>
+      </div>`;
   }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>
-    <button class="dr-menu" data-action="dr-menu" aria-label="ほかのタブを出す"><span></span>メニュー</button>`;
+  root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>`;
   root.scrollTop = 0;
   fitText(root);
   fillFigures(root);
@@ -2040,7 +2077,7 @@ document.addEventListener("click", async (ev) => {
     $("#modal").hidden = true;
     window._sharedKindle = null;
     const n = await basketAdd(book, author, data.text);
-    toast(`『${book}』に ${n} 件ためました。記録タブの「まとめて依頼」で送れます。`, 5000);
+    toast(`『${book}』に ${n} 件ためました。引き出し→追加するの「まとめて依頼」で送れます。`, 5000);
     $("#capture-text").value = "";
     renderBasket();
   }
@@ -2079,14 +2116,28 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "news-detail") { newsDetail(el.dataset.id); }
   else if (a === "news-deep") {
-    $("#modal").hidden = true;
     const it = newsItem(el.dataset.id);
     if (!it) return;
     const q =
       it.title + "(出典: " + (it.source || "") + " " + (it.primary_url || it.url || "") + ")。" +
       "この動きは何を意味するのか、背景・構造・反証を含めて調べてほしい。";
-    await newsFeedback(it, "deep");
-    createTask("research", (it.title || "").slice(0, 50), { question: q });
+    newsFeedback(it, "deep");
+    goResearch(q);
+  }
+  else if (a === "book-deep") {
+    const b = bookById(el.dataset.id);
+    if (!b) return;
+    const name = b.ja_title || b.title || "";
+    goResearch("『" + name + "』" + (b.author ? "(" + b.author + ")" : "") + "の主張の核と、それを支える根拠・反論・その後の研究を調べてほしい。");
+  }
+  else if (a === "sig-deep") {
+    const it = sigById(el.dataset.id);
+    if (!it) return;
+    goResearch(
+      "兆し「" + (it.title || "") + "」" +
+      (it.observed_use ? "(観察: " + it.observed_use + ")" : "") +
+      "。なぜ人はこう使い始めているのか、どこまで広がりそうか、似た前例と反証を含めて調べてほしい。"
+    );
   }
   else if (a === "news-hide") {
     const it = newsItem(el.dataset.id);
@@ -2120,9 +2171,9 @@ document.addEventListener("click", async (ev) => {
     $("#modal").hidden = true;
     const desc = [it.intended_use && "本来: " + it.intended_use, it.observed_use && "観察: " + it.observed_use, it.why && "仮説: " + it.why].filter(Boolean).join("\n");
     await requestPanel(it.title || "", desc, "signal:" + it.id);
-    setKnowSub("panel");
+    exploreSub = "panel";
+    switchView("explore");
     window.scrollTo(0, 0);
-    renderPanel();
   }
   else if (a === "sig-scan") {
     const task = await createTask("signals", "兆しを探す", {}, { stay: true });
@@ -2162,7 +2213,9 @@ document.addEventListener("click", async (ev) => {
     toast("実行ログを開きます。止まっている場合はここから手動で実行できます。", 5000);
     window.open("https://claude.ai/code/routines", "_blank", "noopener");
   }
-  else if (a === "goto-explore") switchView("explore");
+  else if (a === "goto-explore") { exploreSub = "research"; switchView("explore"); }
+  else if (a === "goto") { switchView(el.dataset.view); window.scrollTo(0, 0); }
+  else if (a === "sub-back") { switchView(VIEW_PARENT[view] || "news"); window.scrollTo(0, 0); }
 
   else if (a === "cancel-task") {
     if (!confirm(`この依頼をキャンセルしますか?\n\n${el.dataset.name}`)) return;
@@ -2241,7 +2294,6 @@ document.addEventListener("click", async (ev) => {
   }
 
   else if (a === "open-note") openNote(el.dataset.path);
-  else if (a === "dr-menu") document.body.classList.toggle("dr-tabs");
   else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
   else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);
@@ -2260,6 +2312,12 @@ $("#know-seg").addEventListener("click", (e) => {
   setKnowSub(b.dataset.know);
   window.scrollTo(0, 0);
   renderKnow();
+});
+$("#explore-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  setExploreSub(b.dataset.ex);
+  window.scrollTo(0, 0);
+  renderExploreAll();
 });
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
 
