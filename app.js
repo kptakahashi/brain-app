@@ -781,7 +781,7 @@ const KN_EMPTY = (title, body) => `<div class="kn-empty"><b>${esc(title)}</b>${e
 // ---- 本棚
 const BOOK_COLORS = {
   strategy: "#b5523b", cognition: "#3f8f8a", problem: "#c8892f", org: "#6f8f3e", leadership: "#7a5c9e", comm: "#3d6fa3",
-  economy: "#8a6a2f", biology: "#4f7f52", math_physics: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b",
+  economy: "#8a6a2f", biology: "#4f7f52", math_physics: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b", novel: "#9a4f6a",
 };
 const BOOK_STATUS = { want: "読みたい", reading: "読んでいる", read: "読んだ" };
 const BOOK_KIND = { original: "原典", expert_pick: "専門家の推薦" };
