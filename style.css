@@ -75,8 +75,6 @@ header {
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); }
 .dot.ok { background: var(--ok); }
 .dot.err { background: var(--err); }
-.pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
-.pill-amber { background: var(--amber-soft); color: var(--amber); }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; border-radius: 10px;
@@ -346,21 +344,11 @@ nav#tabbar button.active { color: var(--accent); }
 .setup-help ol { padding-left: 20px; font-size: 12.5px; color: var(--text-2); line-height: 1.9; }
 .setup-help code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
 
-/* ---------- 説明ボックス ---------- */
-.callout {
-  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
-  border-radius: 12px; padding: 13px 15px; margin-top: 14px; font-size: 13px; line-height: 1.8;
-}
-.callout b { display: block; margin-bottom: 4px; font-size: 12px; color: var(--accent); letter-spacing: .04em; }
-.callout ol { padding-left: 18px; color: var(--text-2); }
 .modal-body textarea { font-size: 12.5px; line-height: 1.6; }
 .quiz-card svg.q-img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); display: block; }
 
 /* 未実行の依頼を目立たせる */
 .badge.amber { background: var(--amber-soft); color: var(--amber); }
-.run-banner { border-left: 3px solid var(--amber); }
-.run-banner .title { color: var(--amber); }
-#pending-badge { cursor: pointer; }
 
 /* ---------- 知る(ニュース) ---------- */
 /* 一覧は見出しだけ。読む判断に要る情報以外は出さない */
@@ -452,7 +440,6 @@ body.dr-immersive #player { display: none !important; }
 .dr-hero, .dr-title, .dr-word, .dr-label, .dr-cword { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; }
 .dr-hero { margin: 0; font-size: 27px; line-height: 1.4; color: #f6ecd6; }
 .dr-title { margin: 0; font-size: 26px; color: #f6ecd6; }
-.dr-hint { margin: 4px 0 0; font-size: 12px; color: #b8a888; text-align: center; font-style: italic; }
 /* 棚本体: 濃いウォールナット、天板、細い脚 */
 .dr-cabinet { position: relative; padding: 16px 14px 14px; border-radius: 6px 6px 4px 4px;
   background: repeating-linear-gradient(100deg, rgba(0,0,0,.05) 0 3px, rgba(255,255,255,.015) 3px 7px, rgba(0,0,0,.03) 7px 13px), linear-gradient(180deg, #4a2c19, #2f1b0f);
@@ -542,9 +529,8 @@ body.dr-tabs .dr-menu { opacity: 0; pointer-events: none; }
 :root { --paper: #fbf6ea; --paper-2: #f3ead6; --ink: #2a1d10; --ink-2: #6f5c45; --brass: #a87a32; }
 @media (prefers-color-scheme: dark) { :root { --paper: #231d15; --paper-2: #2d251b; --ink: #f1e6cf; --ink-2: #b8a888; --brass: #c9a45c; } }
 .know-seg { margin-bottom: 16px; }
-.know-seg button { flex-direction: row; }
+.know-seg button { flex-direction: row; justify-content: center; text-align: center; }
 .kn { display: flex; flex-direction: column; gap: 14px; }
-.kn-kicker { margin: 4px 0 0; font-size: 11px; letter-spacing: .32em; color: var(--brass); }
 .kn-hero, .kn-book-title, .kn-d-title, .kn-shelf-name, .kn-h { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 800; color: var(--ink); }
 .kn-hero { margin: 0; font-size: 26px; line-height: 1.35; }
 .kn-hero[style] { color: var(--c); }
@@ -678,3 +664,33 @@ a.kn-buy { display: block; flex: 1; text-decoration: none; text-align: center; p
 }
 .rv-foot .rv-note { flex: 1; font-size: 12px; color: var(--text-3); line-height: 1.5; }
 body.rv-open { overflow: hidden; }
+
+/* ---------- 依頼の状況(ヘッダー) ---------- */
+.task-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 52vw;
+  font: inherit; font-size: 11.5px; font-weight: 650; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer;
+}
+.task-pill #task-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.task-pill.tp-run .tp-dot { background: var(--ok); }
+.task-pill.tp-confirm { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+.task-pill.tp-confirm .tp-dot { background: var(--amber); animation: pulse 1.2s infinite; }
+.task-pill.tp-err { background: var(--err-soft); color: var(--err); border-color: transparent; }
+.task-pill.tp-err .tp-dot { background: var(--err); }
+
+/* ---------- 最近のリサーチ ---------- */
+.rs-list { display: flex; flex-direction: column; gap: 6px; }
+.rs-item .rs-answer { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-line {
+  display: flex; align-items: center; gap: 2px; width: 100%; min-height: 40px; padding: 8px 12px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.rs-line .badge { flex: none; }
+.rs-line-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-pager { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px; }
+.rs-pager .seg button { white-space: nowrap; }
+.rs-nav { display: flex; align-items: center; gap: 14px; }
+.rs-range { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vr-last { display: flex; flex-direction: column; align-items: flex-start; margin-top: 6px; }

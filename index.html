@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 
@@ -60,7 +60,7 @@
     <span>Brain</span>
   </div>
   <div class="head-right">
-    <span id="pending-badge" class="pill pill-amber" hidden></span>
+    <button id="task-pill" class="task-pill" data-action="task-sheet" hidden><span class="tp-dot"></span><span id="task-pill-text"></span></button>
     <span id="net-dot" class="dot" title="GitHubとの接続状態"></span>
     <button class="icon-btn" data-action="settings" title="設定"><svg><use href="#i-gear"/></svg></button>
   </div>
@@ -74,7 +74,7 @@
     <div class="seg know-seg" id="know-seg">
       <button data-know="news" class="active">ニュース</button>
       <button data-know="books">本</button>
-      <button data-know="signals">兆し</button>
+      <button data-know="signals" id="sig-tab"></button>
     </div>
     <div id="know-news">
       <h2 class="first">今日のニュース<span class="h-note" id="news-date"></span></h2>
@@ -84,7 +84,6 @@
         <button class="ghost" data-action="news-older">前日を表示</button>
         <button class="ghost" data-action="news-reload">再読み込み</button>
       </div>
-      <p class="hint">ニュースは毎朝5時に自動で更新されます。見出しを押すと、要約と、自分の関心とどう関係するかを読めます。</p>
     </div>
     <div id="know-books" class="kn" hidden></div>
     <div id="know-signals" class="kn" hidden></div>
@@ -103,7 +102,6 @@
       <button data-ex="panel">ペルソナ評価</button>
     </div>
     <div id="explore-research">
-    <h2 class="first">リサーチを依頼する<span class="h-note">AIが問いを調べて報告します</span></h2>
     <div class="input-card">
       <textarea id="research-q" rows="3" placeholder="調べたい問いを書く(例: 習慣が身につくまで66日という説に学術的な根拠はあるか)"></textarea>
     </div>
@@ -111,27 +109,25 @@
       <button class="primary" data-action="task-research" data-mode="quick">簡易版で今すぐ調べる(数分)</button>
       <button class="ghost" data-action="task-research" data-mode="deep">標準版で今夜調べる(翌朝)</button>
     </div>
-    <p class="hint"><b>簡易版</b>は無料で、数分後に結果が届きます。ただし、読むのは数ページだけです。<b>標準版</b>は複数の出典を照らし合わせて確かめ、翌朝に結果が届きます。標準版では、PCが問いを具体的に書き直します。下の「依頼の状況」でその問いを確認すると、その夜に調べ始めます。</p>
+    <p class="hint">簡易版が読むのは数ページだけです。標準版は、PCが書き直した問いをあなたが確認すると、その夜に調べます。</p>
 
-    <h2>Vaultの見直し<span class="h-note">ノート同士の関係と不備をAIが調べます</span></h2>
+    <h2>最近のリサーチ</h2>
+    <div id="research-results"></div>
+
+    <details class="rs-notes" id="rs-notes">
+      <summary>Vaultのリサーチノート</summary>
+      <div id="research-notes" class="cards"></div>
+    </details>
+
+    <h2>Vaultの見直し</h2>
     <div class="btn-row">
       <button class="ghost" data-action="task-connect">ノートの関係を探す</button>
       <button class="ghost" data-action="task-lint">ノートの不備を点検</button>
     </div>
-
-    <h2>依頼の状況</h2>
-    <div id="explore-tasks" class="cards"></div>
-    <h2>最近のリサーチ<span class="h-note">押すと結果を開く</span></h2>
-    <div id="research-results" class="cards"></div>
-    <details class="rs-notes">
-      <summary>Vaultのリサーチノート</summary>
-      <div id="research-notes" class="cards"></div>
-    </details>
+    <div id="vault-review-last" class="vr-last"></div>
     </div>
     <div id="explore-panel" class="kn" hidden>
-      <p class="kn-kicker">PERSONA PANEL</p>
-      <h2 class="kn-hero">ペルソナ評価を依頼する</h2>
-      <p class="kn-lead">想定した24人のペルソナが、対象への反応を項目ごとに0〜3点で答えます。項目は、目を留めるか、理解できるか、欲しくなるか、人に勧めるか、嫌悪感を持つかの5つです。ペルソナは、12の層ごとに大衆型と尖り型を1人ずつ置いています。尖り型は、同じ層の中で新しいものを先に見つけて試す人です。結果は広がり方の見通しであり、品質の評価ではありません。</p>
+      <p class="kn-lead">24人のペルソナが、目を留めるか、欲しくなるかなど5つの項目を0〜3点で答えます。半数は、新しいものを先に試す「尖り型」です。結果は広がり方の見通しで、品質の評価ではありません。</p>
       <label class="fld"><span>評価する対象</span><input id="panel-subject" placeholder="例: 大人がガチャガチャを箱買いする"></label>
       <label class="fld"><span>説明(任意)</span><textarea id="panel-desc" rows="3" placeholder="どんなものか、誰がどう使っているか"></textarea></label>
       <div class="btn-row">
@@ -144,7 +140,7 @@
   <!-- ============ 記録 ============ -->
   <section id="view-capture" class="view" hidden>
     <button class="sub-back" data-action="sub-back">← 引き出しに戻る</button>
-    <h2 class="first">引き出しに追加する<span class="h-note">読んだものや考えたことを記録します</span></h2>
+    <h2 class="first">引き出しに追加する</h2>
     <div class="seg" id="kind-toggle">
       <button data-kind="input" class="active">読んだもの<small>記事・本・動画</small></button>
       <button data-kind="thought">自分の考え<small>気づき・仮説</small></button>
@@ -159,7 +155,7 @@
       <button class="ghost" data-action="capture-raw">保存だけする</button>
       <button class="ghost" data-action="capture-clip" id="btn-clip" hidden>クリップボードから読む</button>
     </div>
-    <p class="hint" id="capture-hint">書いた文章は、すぐにGitHubの_inboxフォルダに保存されます。電波がないときは端末に保存し、電波が戻ったときに自動で送ります。Vault内のどこに置くかは、Claudeが後で判定します。</p>
+    <p class="hint" id="capture-hint" hidden></p>
     <div id="kindle-basket"></div>
     <h2>最近の記録</h2>
     <div id="capture-list" class="cards"></div>
@@ -168,7 +164,7 @@
   <!-- ============ 聴く ============ -->
   <section id="view-learn" class="view" hidden>
     <button class="sub-back" data-action="sub-back">← 引き出しに戻る</button>
-    <h2 class="first">音声で聴く<span class="h-note">Vaultの内容をAIが音声解説にします</span></h2>
+    <h2 class="first">音声で聴く</h2>
     <div class="input-card">
       <input id="learn-topic" placeholder="音声にしたいテーマ(例: 認知的不協和の復習)">
     </div>
@@ -199,7 +195,6 @@
         <button data-s="2">2x</button>
       </div>
     </div>
-    <p class="hint tight">ダウンロードすると電波のない場所でも再生できます。</p>
     <div id="playlist" class="cards"></div>
   </section>
 
@@ -211,7 +206,6 @@
       <div class="btn-row">
         <button class="primary" data-action="train-start" id="btn-train-start">今日の練習を始める</button>
       </div>
-      <p class="hint">フレームの名前、2軸の図、短い事例をカードで出題し、間隔を空けて繰り返し思い出す練習です。1日5分で終わり、電波がなくても使えます。</p>
       <div class="row-between">
         <h2>カード</h2>
         <button class="text-btn" data-action="task-cards">＋ カードの追加を依頼</button>
@@ -232,10 +226,8 @@
 
   <!-- ============ 対話 ============ -->
   <section id="view-think" class="view" hidden>
-    <p class="hint tight">「考える」タブの構成は見直し中です。今は、フレームを思い出す練習と、Claudeとの対話をここに置いています。</p>
     <div class="card clickable" data-action="goto" data-view="train">
       <div class="title">フレームの練習<span id="train-badge" class="nav-badge inline" hidden></span></div>
-      <div class="meta">フレームの名前と中身を、間隔を空けて繰り返し思い出す練習です(1日5分)。</div>
     </div>
     <h2>Claudeと対話する</h2>
     <div class="input-card">
@@ -244,16 +236,7 @@
     <div class="btn-row">
       <button class="primary" data-action="think-open">Claude Codeで対話を始める</button>
     </div>
-    <p class="hint">思考セッションはその場でのやり取りが必要なため、ClaudeアプリのCodeタブで行います。ボタンを押すと、Vaultの進め方(3段ラリー・ストレッチ原則)に従うようClaudeに指示する文がコピーされます。Codeタブに貼り付けて送信してください。</p>
-    <div class="callout">
-      <b>使い方</b>
-      <ol>
-        <li>テーマを書き、上のボタンを押します。指示文がコピーされます。</li>
-        <li>ClaudeアプリのCodeタブを開き、リポジトリを選びます。</li>
-        <li>指示文を貼り付けて送信すると、対話が始まります。</li>
-        <li>終えるときに「保存して」と送ると、対話の内容がVaultに記録されます。</li>
-      </ol>
-    </div>
+    <p class="hint">ボタンを押すと指示文がコピーされます。ClaudeアプリのCodeタブに貼り付けて送ると、対話が始まります。終えるときに「保存して」と送ると、対話の内容がVaultに記録されます。</p>
     <h2>最近のセッション</h2>
     <div id="think-list" class="cards"></div>
   </section>
@@ -297,7 +280,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="gh.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

@@ -205,7 +205,7 @@ function showKindleConfirm(data) {
   $("#modal-title").textContent = "Kindleのハイライトを取り込む";
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
   $("#modal-body").innerHTML = `
-    <p class="hint">Kindleから共有された内容をAIが読み、関連するフレームのノートに「参考」として追記します。書名が違っていたら直してください。</p>
+    <p class="hint">書名が違っていたら直してください。</p>
     <label class="fld"><span>書名</span><input id="kb-book" value="${esc(g.book)}" placeholder="書名"></label>
     <label class="fld"><span>著者(任意)</span><input id="kb-author" value="${esc(g.author)}" placeholder="著者"></label>
     <div class="meta">${data.format === "html" ? "ノートブック(HTML)" : "共有された文章"} ・ ${g.expected ? `ハイライト${g.count}件 / 全${g.expected}件` : `ハイライト約${g.count}件`} ・ ${data.text.length.toLocaleString()}文字</div>
@@ -216,7 +216,7 @@ function showKindleConfirm(data) {
       ${data.format === "text" ? `<button class="ghost" data-action="kindle-stash">端末にためる</button>` : ""}
       <button class="ghost" data-action="modal-close">取り込まない</button>
     </div>
-    ${data.format === "text" ? `<p class="hint">「端末にためる」を押すと、同じ本のハイライトを端末に集めておき、後で1回の依頼で送れます。出版社が決めたエクスポートの上限を超える分を、複数回に分けて集めるときに使います。</p>` : ""}`;
+    ${data.format === "text" ? `<p class="hint">「端末にためる」は、同じ本のハイライトを何回かに分けて集め、後でまとめて送るときに使います。</p>` : ""}`;
   $("#modal").hidden = false;
   window._sharedKindle = data;
   // 続きの貼り付けは見出しが無く書名が取れないので、ためている本の名前を入れておく(分割して足すとき用)
@@ -307,7 +307,7 @@ async function syncAll() {
   await checkNewsBadge();
   renderTrainHome();
   refresh();
-  updatePendingBadge();
+  loadTaskState();
 }
 
 function setNet(ok) {
@@ -315,14 +315,25 @@ function setNet(ok) {
 }
 
 async function updatePendingBadge() {
-  const q = await DB.qAll();
-  const badge = $("#pending-badge");
-  const parts = [];
-  if (q.length) parts.push(`未送信 ${q.length}件`);
-  if (pendingTaskCount) parts.push(`処理中 ${pendingTaskCount}件`);
-  badge.hidden = parts.length === 0;
-  badge.textContent = parts.join(" / ");
-  badge.dataset.action = "goto-explore";
+  const q = (await DB.qAll()) || [];
+  taskState.queue = q.length;
+  const L = taskState.list;
+  const count = (st) => L.filter((x) => x.st === st).length;
+  const confirmN = count("awaiting_confirm");
+  const parts = [
+    confirmN && `確認待ち${confirmN}件`,
+    pendingTaskCount && `処理中${pendingTaskCount}件`,
+    count("approved") && `今夜実行予定${count("approved")}件`,
+    taskState.errs.length && `エラー${taskState.errs.length}件`,
+    q.length && `未送信${q.length}件`,
+  ].filter(Boolean);
+  const pill = $("#task-pill");
+  pill.hidden = parts.length === 0;
+  // 確認待ちは人が操作するまで進まないので、いちばん目立たせる
+  pill.className = "task-pill " + (confirmN ? "tp-confirm" : taskState.errs.length ? "tp-err" : pendingTaskCount || q.length ? "tp-run" : "tp-idle");
+  // 狭い画面では最も急ぐ1つだけを出す。全部は押すと開く一覧と、長押しの説明で見る
+  $("#task-pill-text").textContent = parts[0] || "";
+  pill.title = parts.join("、");
   const due = cards.filter((c) => (c.srs?.due || "9999") <= today()).length;
   for (const id of ["#train-badge", "#think-badge"]) {
     const tb = $(id);
@@ -412,27 +423,14 @@ async function createTask(type, title, payload, opts = {}) {
     text: JSON.stringify(task, null, 1),
     message: `brain: 依頼 ${type} — ${title}`.slice(0, 70),
   });
+  if (ok) loadTaskState();
   if (ok && opts.stay) return task;
   if (ok) {
     switchView("explore");
-    toast(opts.msg || "依頼を受け付けました。AIが自動で処理し、終わるとこの画面に結果が出ます。", 6000);
+    toast(opts.msg || "依頼を受け付けました。進み具合は画面上の表示を押すと見られます。", 5000);
   }
   refresh();
   return task;
-}
-
-async function listTasks() {
-  const out = { pending: [], done: [], researchDone: [] };
-  try {
-    out.pending = (await GH.listDir(P.pending)).filter((f) => f.name.endsWith(".json"));
-    const done = (await GH.listDir(P.done)).filter((f) => f.name.endsWith(".json"));
-    done.sort((a, b) => (a.name < b.name ? 1 : -1));
-    out.done = done.slice(0, 8);
-    out.researchDone = done.filter((f) => isResearchFile(f.name)).slice(0, 15);
-    pendingTaskCount = out.pending.length;
-    updatePendingBadge();
-  } catch {}
-  return out;
 }
 
 // ---------------------------------------------------------------- タブ
@@ -486,7 +484,7 @@ function goResearch(question) {
   q.value = question;
   window.scrollTo(0, 0);
   q.focus();
-  toast("問いを入力欄に入れました。必要なら書き直し、「簡易版で今すぐ調べる」か「標準版で今夜調べる」を押してください。", 4500);
+  toast("問いを入力欄に入れました。必要なら書き直してから依頼してください。", 4000);
 }
 
 
@@ -882,7 +880,7 @@ function drawBooks() {
     const own = ownedOnly();
     html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
       <h2 class="kn-hero">読んだ本<span class="kn-date">${list.length + own.length}冊</span></h2>
-      <p class="kn-lead">「読んだ」にした本と、手元にある本の一覧です。手元にある本は、本棚の写真とAmazonの購入履歴から集めています。ここにある本は、おすすめには出ません。</p>
+      <p class="kn-lead">ここにある本は、おすすめに出ません。</p>
       ${list.length ? `<h3 class="kn-h">本棚から読んだ本<small class="kn-h-n">${list.length}</small></h3><div class="kn-books">${list.map(bookCard).join("")}</div>` : ""}
       ${own.length ? `<h3 class="kn-h">手元にある本<small class="kn-h-n">${own.length}</small></h3>
         <input id="owned-q" class="kn-owned-q" placeholder="書名・著者で絞り込み" value="${esc(ownedFilter)}">
@@ -898,9 +896,7 @@ function drawBooks() {
   } else {
     const read = (id) => books.filter((b) => b.domain === id && isRead(b)).length;
     const readAll = books.filter(isRead).length + ownedOnly().length;
-    html = `<p class="kn-kicker">BOOKSHELF</p>
-      <h2 class="kn-hero">本棚</h2>
-      <p class="kn-lead">新しい観点を最初に示した原典と、第一線の専門家が実際に読んでいる本だけを置いています。</p>
+    html = `<h2 class="kn-hero">本棚</h2>
       <div class="btn-row"><button class="primary" data-action="book-rec">本を薦めてもらう</button></div>
       ${recHtml()}
       ${
@@ -1002,6 +998,9 @@ async function pushBookStatus(job) {
 }
 
 // ---- 兆し
+// 知るの3つ目の面の呼び名。ここだけ変えれば、タブ・見出し・依頼名がすべて変わる
+const SIG_LABEL = "兆し";
+$("#sig-tab").textContent = SIG_LABEL;
 const SIG_ANOMALY = { overuse: "想定以上の頻度で使う", repurpose: "想定外の用途", self_mod: "利用者が改造", unexpected_buyer: "想定外の買い手", unexpected_time_place: "想定外の時間・場所" };
 const SIG_CATEGORY = { entertainment: "エンタメ", goods: "日用品・グッズ" };
 const SIG_STAGE = { seed: "事例がごく少数", early: "事例が増え始め", spreading: "広がり始め" };
@@ -1019,7 +1018,7 @@ async function renderSignals() {
   } catch (e) {
     if (!signalsData) {
       // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
-      root.innerHTML = KN_EMPTY("兆しのデータを読み込めませんでした", e.message);
+      root.innerHTML = KN_EMPTY(SIG_LABEL + "のデータを読み込めませんでした", e.message);
       return;
     }
   }
@@ -1029,10 +1028,9 @@ async function renderSignals() {
 function drawSignals() {
   const d = signalsData || { items: [] };
   const items = Array.isArray(d.items) ? d.items : [];
-  const html = `<p class="kn-kicker">WEAK SIGNALS</p>
-    <h2 class="kn-hero">兆し<span class="kn-date">${esc(d.date || "")}</span></h2>
+  const html = `<h2 class="kn-hero">${esc(SIG_LABEL)}<span class="kn-date">${esc(d.date || "")}</span></h2>
     <p class="kn-lead">${esc(d.report || "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。")}</p>
-    ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが兆しを探しています(目安は20分)。</div>' : ""}
+    ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています(目安は20分)。</div>' : ""}
     <div class="kn-books">${
       items
         .map((it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
@@ -1040,7 +1038,7 @@ function drawSignals() {
             it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
           <span class="kn-book-title">${phrase(it.title)}</span>
           ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`)
-        .join("") || KN_EMPTY("まだ兆しはありません", "最初の結果は次の月曜の朝に届きます。待たずに探すときは、下の「今すぐ探す」を押してください。")
+        .join("") || KN_EMPTY("まだ" + SIG_LABEL + "はありません", "毎週月曜の朝に届きます。")
     }</div>
     <div class="btn-row"><button class="ghost" data-action="sig-scan" ${signalsPending ? "disabled" : ""}>今すぐ探す</button></div>`;
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
@@ -1053,7 +1051,7 @@ function sigDetail(id) {
   const it = sigById(id);
   if (!it) return;
   const c = it.connects || {};
-  $("#modal-title").textContent = "兆し";
+  $("#modal-title").textContent = SIG_LABEL;
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
   $("#modal-body").innerHTML = `<div class="kn-detail" style="--c:var(--amber)">
     <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
@@ -1113,7 +1111,7 @@ function drawPanel() {
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
   $("#panel-list").innerHTML = `<h3 class="kn-h">これまでのペルソナ評価</h3>${pend}<div class="kn-books">${
-    list || (pend ? "" : KN_EMPTY("まだペルソナ評価はありません", "上の入力欄か、兆しの詳細画面にある「ペルソナ評価を依頼」から依頼できます。"))
+    list || (pend ? "" : KN_EMPTY("まだペルソナ評価はありません", ""))
   }</div>`;
 }
 
@@ -1224,12 +1222,12 @@ async function renderCapture() {
 }
 
 // 依頼ファイル名(YYYY-MM-DD_HHMMSS_type.json)から経過分数と種類を取り出す
-const TASK_LABEL = { ingest: "記録の整理", research: "リサーチ", connect: "ノート間の関係", lint: "ノートの点検", learn: "音声の作成", cards: "カードの作成", kindle: "ハイライトの取り込み", books: "本の推薦", signals: "兆しの探索", panel: "ペルソナ評価" };
+const TASK_LABEL = { ingest: "記録の整理", research: "リサーチ", connect: "ノート間の関係", lint: "ノートの点検", learn: "音声の作成", cards: "カードの作成", kindle: "ハイライトの取り込み", books: "本の推薦", signals: SIG_LABEL + "の探索", panel: "ペルソナ評価" };
 // 実測ベースの目安(分)。これを超えたら詰まっている可能性を伝える
 const TASK_ETA = { ingest: 5, research: 15, connect: 10, lint: 8, learn: 12, cards: 8, kindle: 12, books: 10, signals: 20, panel: 10 };
 
 function taskInfo(name) {
-  const m = name.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})_(\w+)\.json$/);
+  const m = name.match(/^(\d{4})-?(\d{2})-?(\d{2})[_-](\d{2})(\d{2})(\d{2})[a-z]?_([a-z]+)(?:_\d+)?\.json$/);
   if (!m) return { kind: "", label: "", mins: null, eta: 12 };
   const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
   const mins = Math.max(0, Math.floor((Date.now() - at) / 60000));
@@ -1243,8 +1241,8 @@ function taskInfo(name) {
 //   標準(deep):  pending → awaiting_confirm(PCが問いを整える) → approved(アプリで確認) → 02:00 に running → done
 const RS_STATUS = {
   pending: "受付済み",
-  awaiting_confirm: "問いの確認待ち",
-  approved: "今夜調べる予定",
+  awaiting_confirm: "確認待ち",
+  approved: "今夜実行予定",
   running: "実行中",
   done: "完了",
   error: "エラー",
@@ -1253,6 +1251,9 @@ const RS_MODE = { quick: "簡易版", deep: "標準版" };
 const isResearchFile = (name) => /_research\.json$/.test(name);
 const taskCache = {}; // sha → 依頼JSON。同じ中身は取り直さない
 const rsByPath = {};  // 完了した依頼のパス → 依頼JSON(結果を開く時に使う)
+/** ファイル名の日時を数字だけにする(2026-12-13_091351 と 20261213-091351 の両方の書き方を同じ順に並べる) */
+const nameKey = (name) => String(name || "").replace(/\D/g, "").slice(0, 14);
+const byNameDesc = (a, b) => (nameKey(a.name) < nameKey(b.name) ? 1 : nameKey(a.name) > nameKey(b.name) ? -1 : a.name < b.name ? 1 : -1);
 
 async function readTask(f) {
   if (f.sha && taskCache[f.sha]) return taskCache[f.sha];
@@ -1260,6 +1261,34 @@ async function readTask(f) {
   try { d = (await GH.getJSON(f.path, null)).data; } catch {}
   if (d && f.sha) taskCache[f.sha] = d;
   return d;
+}
+
+// 終わった依頼(done)は中身が変わらないので、一覧に要る項目だけを端末(IndexedDB)にも残し、ページ送りを軽くする
+let doneCache = null; // パス → 依頼JSON(要る項目だけ)
+let doneCacheTimer = null;
+async function loadDoneCache() {
+  if (!doneCache) doneCache = (await DB.get("doneTasks").catch(() => null)) || {};
+  return doneCache;
+}
+function slimTask(d) {
+  const r = d.result || {}, p = d.payload || {};
+  return {
+    type: d.type, title: d.title, status: d.status, error: d.error, created: d.created,
+    completed_at: d.completed_at, finished_at: d.finished_at, done_at: d.done_at, updated_at: d.updated_at,
+    payload: { mode: p.mode, question: p.question, sharpened_question: p.sharpened_question },
+    result: { mode: r.mode, title: r.title, answer: r.answer, html_path: r.html_path, saved_path: r.saved_path },
+  };
+}
+async function readDone(f) {
+  const c = await loadDoneCache();
+  if (c[f.path]) return c[f.path];
+  let d = null;
+  try { d = (await GH.getJSON(f.path, null)).data; } catch {}
+  if (!d || typeof d !== "object") return null;
+  c[f.path] = slimTask(d);
+  clearTimeout(doneCacheTimer);
+  doneCacheTimer = setTimeout(() => DB.set("doneTasks", doneCache).catch(() => {}), 400);
+  return c[f.path];
 }
 
 /** 依頼の時刻("YYYY-MM-DD HH:MM")。終わった時刻があればそれ、なければ依頼した時刻 */
@@ -1270,8 +1299,8 @@ function taskWhen(d, name) {
     const p = (n) => String(n).padStart(2, "0");
     return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`;
   }
-  const m = (name || "").match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})/);
-  return m ? `${m[1]} ${m[2]}:${m[3]}` : "";
+  const k = nameKey(name);
+  return k.length >= 12 ? `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)} ${k.slice(8, 10)}:${k.slice(10, 12)}` : "";
 }
 
 function rsMode(d) {
@@ -1281,118 +1310,204 @@ function rsMode(d) {
 const rsModeBadge = (mode) => (mode ? `<span class="badge rs-${mode}">${RS_MODE[mode]}</span>` : "");
 const rsQuestion = (d) => (d && d.payload && (d.payload.question || d.payload.sharpened_question)) || "";
 
-/** 処理待ち・処理中の調べ物1件のカード */
-function researchPendingCard(f, d) {
-  const st = d.status || "pending";
-  const mode = rsMode(d);
-  const p = d.payload || {};
-  const del = `<button class="warn" data-action="cancel-task" data-path="${esc(f.path)}" data-name="${esc(d.title || f.name)}">依頼を取り消す</button>`;
+// ---- 依頼の状況(ヘッダーの表示と、押すと開く一覧)
+// 一覧に出すのは今動いている依頼だけ。終わった依頼は出さない。エラーは1回だけ出し、見たら消す
+const ERR_SEEN_KEY = "brain.tasks.errSeen";
+let taskState = { list: [], errs: [], queue: 0, paths: new Set() };
+let doneFiles = [];      // brain/tasks/done の一覧(新しい順)
+let sheetErrs = null;    // 一覧を開いている間に出しているエラー
+const errSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(ERR_SEEN_KEY) || "[]")); } catch { return new Set(); } };
+function markErrSeen(paths) {
+  const s = errSeen();
+  paths.forEach((p) => s.add(p));
+  localStorage.setItem(ERR_SEEN_KEY, JSON.stringify([...s].slice(-200)));
+}
+
+/** 依頼の一覧を GitHub から読み直し、ヘッダーの表示を更新する */
+async function loadTaskState() {
+  let pend, done;
+  try {
+    [pend, done] = await Promise.all([GH.listDir(P.pending), GH.listDir(P.done)]);
+  } catch {
+    return taskState;
+  }
+  pend = pend.filter((f) => f.name.endsWith(".json"));
+  doneFiles = done.filter((f) => f.name.endsWith(".json")).sort(byNameDesc);
+  const list = await Promise.all(
+    pend.map(async (f) => {
+      const d = await readTask(f);
+      return { f, d, st: (d && d.status) || "pending" };
+    })
+  );
+  const seen = errSeen();
+  const errs = list.filter((x) => x.st === "error" && !seen.has(x.f.path));
+  // 直近3日に終わった依頼のうち、エラーで終わったもの
+  const recent = doneFiles.filter((f) => { const m = taskInfo(f.name).mins; return m != null && m < 3 * 1440 && !seen.has(f.path); }).slice(0, 10);
+  for (const f of recent) {
+    const d = await readDone(f);
+    if (d && d.status === "error") errs.push({ f, d, st: "error", done: true });
+  }
+  taskState = { list: list.filter((x) => x.st !== "error"), errs, queue: taskState.queue, paths: new Set(pend.map((f) => f.path)) };
+  pendingTaskCount = taskState.list.filter((x) => x.st === "pending" || x.st === "running").length;
+  await updatePendingBadge();
+  if (isTaskSheetOpen()) renderTaskSheet();
+  return taskState;
+}
+
+/** 依頼を変えた後: 今の画面を描き直す。調べる以外の画面では依頼の状況だけ読み直す */
+function afterTaskChange() {
+  refresh();
+  if (view !== "explore") loadTaskState();
+}
+
+const isTaskSheetOpen = () => !$("#modal").hidden && !!$("#task-sheet");
+
+function taskRow({ f, d, st, done }) {
+  const i = taskInfo(f.name);
+  const mode = d && d.type === "research" ? rsMode(d) : "";
+  if (d && d.type === "research" && mode === "quick") i.eta = 10;
+  const title = (d && d.title) || i.label || f.name.replace(/\.json$/, "");
+  const kind = d && d.type !== "research" ? `<span class="badge rs-quick">${esc(TASK_LABEL[d.type] || i.label || "")}</span>` : "";
+  const cancel = `<button class="warn" data-action="cancel-task" data-path="${esc(f.path)}" data-name="${esc(title)}">依頼を取り消す</button>`;
+  const p = (d && d.payload) || {};
   if (st === "awaiting_confirm") {
     return `<div class="card rs-confirm">
       <div><span class="badge amber">${RS_STATUS.awaiting_confirm}</span>${rsModeBadge(mode)}</div>
       <div class="rs-label">元の問い</div>
-      <div class="rs-orig">${esc(p.question || d.title || "")}</div>
+      <div class="rs-orig">${esc(p.question || title)}</div>
       <div class="rs-label">PCが書き直した問い(編集できます)</div>
       <textarea class="rs-sq" rows="4">${esc(p.sharpened_question || p.question || "")}</textarea>
       <div class="actions">
         <button class="ok" data-action="rs-approve" data-path="${esc(f.path)}">この問いで今夜調べる</button>
-        ${del}
+        ${cancel}
       </div>
     </div>`;
   }
-  const label = RS_STATUS[st] || st;
-  const cls = st === "error" ? "error" : st === "approved" ? "" : "running";
+  if (st === "error") {
+    return `<div class="card">
+      <div><span class="badge error">エラー</span>${kind}${rsModeBadge(mode)}${esc(title)}</div>
+      <div class="meta" style="color:var(--err)">${esc((d && d.error) || "原因は記録されていません。")}</div>
+      ${done ? "" : `<div class="actions"><button data-action="delete-file" data-path="${esc(f.path)}" data-label="この依頼">依頼を消す</button></div>`}
+    </div>`;
+  }
+  const over = (st === "pending" || st === "running") && i.mins != null && i.mins > i.eta;
+  const cls = st === "approved" ? "" : over ? "amber" : "running";
   const spin = st === "running" || st === "pending" ? '<span class="spinner"></span>' : "";
   const note =
-    st === "error" ? `<div class="meta" style="color:var(--err)">${esc(d.error || "エラー")}</div>`
-    : st === "approved" ? `<div class="meta">今夜2時からPCが調べます。調べるのは1晩に1件です。結果は翌朝ここに届きます。</div>`
-    : st === "pending" && mode === "deep" ? `<div class="meta">PCが問いを具体的に書き直しています。書き直しが終わったら、ここで問いを確認してください。</div>`
-    : st === "pending" ? `<div class="meta">PCが依頼を受け取るのを待っています。結果は数分後に出ます。</div>`
-    : "";
+    st === "approved" ? "今夜2時から調べます。調べるのは1晩に1件です。"
+    : st === "pending" && mode === "deep" ? "PCが問いを書き直しています。"
+    : i.mins != null ? `依頼から${i.mins}分経過(目安は${i.eta}分)` : "";
   const q = st === "approved" ? p.sharpened_question || p.question : p.question;
   return `<div class="card">
-    <div><span class="badge ${cls}">${spin}${esc(label)}</span>${rsModeBadge(mode)}${esc(d.title || "")}</div>
-    ${q && q !== d.title ? `<div class="rs-orig">${esc(q)}</div>` : ""}
-    ${note}
-    <div class="actions">${st === "error" ? `<button data-action="delete-file" data-path="${esc(f.path)}" data-label="この依頼">依頼を消す</button>` : st === "running" ? "" : del}</div>
+    <div><span class="badge ${cls}">${spin}${esc(RS_STATUS[st] || st)}</span>${kind}${rsModeBadge(mode)}${esc(title)}</div>
+    ${q && q !== title ? `<div class="rs-orig">${esc(q)}</div>` : ""}
+    ${note ? `<div class="meta">${esc(note)}</div>` : ""}
+    ${st === "running" ? "" : `<div class="actions">${cancel}</div>`}
   </div>`;
 }
 
-async function renderExplore() {
-  const t = await listTasks();
-  const pend = await Promise.all(t.pending.map(async (f) => ({ f, d: isResearchFile(f.name) ? await readTask(f) : null })));
-  // 確認待ち・今夜実行予定・エラーは「処理中」に数えない(人やPCの都合で何時間も置かれるため)
-  const waiting = (d) => d && ["awaiting_confirm", "approved", "error"].includes(d.status);
-  const active = pend.filter(({ d }) => !waiting(d));
-  pendingTaskCount = active.length;
-  updatePendingBadge();
-  let html = "";
-  if (active.length) {
-    const infos = active.map(({ f, d }) => {
-      const i = taskInfo(f.name);
-      if (d && rsMode(d) === "quick") i.eta = 10;
-      return i;
-    });
-    const oldest = infos.reduce((a, b) => (b.mins > a.mins ? b : a), infos[0]);
-    const stuck = oldest.mins != null && oldest.mins > oldest.eta;
-    html += `<div class="card run-banner">
-      <div class="title"><span class="spinner"></span>${active.length}件の依頼を自動で処理しています</div>
-      <div class="meta">${
-        stuck
-          ? `依頼から${oldest.mins}分たち、目安の${oldest.eta}分を超えました。まだ処理中の場合もあります。下のボタンで実行ログを確認できます。`
-          : `処理は依頼の直後に始まっています。目安は${oldest.eta}分です。この画面を閉じても処理は続きます。`
-      }</div>
-      <div class="actions"><button data-action="run-now">実行ログを見る</button></div>
-    </div>`;
-  }
-  // 確認待ちを一番上に
-  const order = (d) => (d && d.status === "awaiting_confirm" ? 0 : 1);
-  html += pend
-    .slice()
-    .sort((a, b) => order(a.d) - order(b.d))
-    .map(({ f, d }) => {
-      if (d) return researchPendingCard(f, d);
-      const i = taskInfo(f.name);
-      const over = i.mins != null && i.mins > i.eta;
-      return `<div class="card">
-      <div><span class="badge ${over ? "amber" : "running"}"><span class="spinner"></span>処理中</span>${esc(i.label || f.name.replace(/\.json$/, ""))}</div>
-      <div class="meta">${i.mins != null ? `依頼から${i.mins}分経過(目安は${i.eta}分)` : ""}</div>
-      <div class="actions"><button class="warn" data-action="cancel-task" data-path="${esc(f.path)}" data-name="${esc(f.name)}">依頼を取り消す</button></div>
-    </div>`;
-    })
-    .join("");
-  const dones = await Promise.all(t.done.slice(0, 6).map(async (f) => ({ f, d: await readTask(f) })));
-  html += dones
-    .map(({ f, d }) => {
-      const err = d && d.status === "error";
-      const r = (d && d.result) || {};
-      const body = err
-        ? `<div class="meta" style="color:var(--err)">${esc(d.error || "エラー")}</div>`
-        : r.answer || r.summary || r.message_for_user || r.summary_for_user
-        ? `<div class="meta">${esc(r.answer || r.summary || r.message_for_user || r.summary_for_user)}</div>`
-        : "";
-      if (d && r.html_path) rsByPath[f.path] = d;
-      // パネルの結果は JSON なので、ノートとしてではなくパネルの画面で開く
-      const open = r.html_path
-        ? `<button data-action="rs-open" data-path="${esc(f.path)}">結果を見る</button>`
-        : !r.saved_path
-        ? ""
-        : /\.json$/.test(r.saved_path)
-        ? `<button data-action="panel-open" data-path="${esc(r.saved_path)}">結果を見る</button>`
-        : `<button data-action="open-note" data-path="${esc(r.saved_path)}">結果を見る</button>`;
-      return `<div class="card">
-      <div><span class="badge ${err ? "error" : "done"}">${err ? "エラー" : "完了"}</span>${d && d.type === "research" ? rsModeBadge(rsMode(d)) : ""}${esc((d && (r.title || d.title)) || f.name.replace(/\.json$/, ""))}</div>
-      ${body}
-      <div class="actions">${open}
-        <button data-action="delete-file" data-path="${esc(f.path)}" data-label="この履歴">履歴から消す</button></div>
-    </div>`;
-    })
-    .join("");
+function renderTaskSheet() {
+  const order = { awaiting_confirm: 0, running: 1, pending: 2, approved: 3 };
+  const list = taskState.list.slice().sort((a, b) => (order[a.st] ?? 9) - (order[b.st] ?? 9));
+  const errs = (sheetErrs || []).filter((x) => x.done || taskState.paths.has(x.f.path));
+  const active = list.some((x) => x.st === "pending" || x.st === "running");
+  const html =
+    (taskState.queue ? `<div class="card"><div><span class="badge running">未送信</span>${taskState.queue}件</div><div class="meta">電波が戻ったら自動で送ります。</div></div>` : "") +
+    list.map(taskRow).join("") +
+    errs.map(taskRow).join("") +
+    (active ? `<div class="btn-row"><button class="ghost small" data-action="run-now">実行ログを見る</button></div>` : "");
+  // 書き直し中の問いは、描き直しても消さない
+  const typed = {};
+  $$("#task-sheet .rs-confirm").forEach((c) => {
+    const btn = c.querySelector("[data-action=rs-approve]");
+    if (btn) typed[btn.dataset.path] = c.querySelector("textarea").value;
+  });
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  $("#explore-tasks").innerHTML = html || EMPTY("処理中の依頼と最近の履歴はありません。");
+  $("#modal-body").innerHTML = `<div id="task-sheet" class="cards">${html || EMPTY("処理中の依頼はありません。")}</div>`;
+  $$("#task-sheet .rs-confirm").forEach((c) => {
+    const btn = c.querySelector("[data-action=rs-approve]");
+    if (btn && typed[btn.dataset.path] != null) c.querySelector("textarea").value = typed[btn.dataset.path];
+  });
+}
 
-  await renderResearchResults(t.researchDone);
+async function openTaskSheet() {
+  $("#modal-title").textContent = "依頼の状況";
+  sheetErrs = taskState.errs.slice();
+  markErrSeen(sheetErrs.map((x) => x.f.path));
+  renderTaskSheet();
+  $("#modal").hidden = false;
+  await loadTaskState();
+}
 
+// ---- 調べる(リサーチ)
+const RS_SIZES = ["10", "20", "all"];
+let rsSize = RS_SIZES.includes(localStorage.getItem("brain.rs.size")) ? localStorage.getItem("brain.rs.size") : "10";
+let rsPage = 0;
+
+async function renderExplore() {
+  await loadTaskState();
+  await Promise.all([renderResearchResults(), renderVaultReviewLast()]);
+  if ($("#rs-notes").open) renderResearchNotes();
+}
+
+/** 最近のリサーチ: 終わった調べ物を新しい順に。いちばん新しい1件だけ答えの冒頭まで出し、残りは1行ずつ */
+async function renderResearchResults() {
+  const box = $("#research-results");
+  const files = doneFiles.filter((f) => isResearchFile(f.name));
+  const n = files.length;
+  const size = rsSize === "all" ? Math.max(n, 1) : Number(rsSize);
+  const pages = Math.max(1, Math.ceil(n / size));
+  rsPage = Math.min(Math.max(0, rsPage), pages - 1);
+  const start = rsPage * size;
+  const slice = files.slice(start, start + size);
+  if (!box.children.length) knLoading(box);
+  const items = (await Promise.all(slice.map(async (f) => ({ f, d: await readDone(f) }))))
+    .filter(({ d }) => d && d.status !== "error" && d.result && (d.result.html_path || d.result.saved_path));
+  const row = ({ f, d }, rich) => {
+    const r = d.result;
+    rsByPath[f.path] = d;
+    // 結果のHTMLが無い古い依頼は、Vaultのノートとして開く
+    const open = r.html_path ? `data-action="rs-open" data-path="${esc(f.path)}"` : `data-action="open-note" data-path="${esc(r.saved_path)}"`;
+    const title = esc(r.title || d.title || "");
+    if (!rich) return `<button class="rs-line" ${open}>${rsModeBadge(rsMode(d))}<span class="rs-line-t">${title}</span></button>`;
+    return `<div class="card clickable rs-item" ${open}>
+      <div class="rs-top">${rsModeBadge(rsMode(d))}<span class="rs-date">${esc(taskWhen(d, f.name))}</span></div>
+      <div class="title">${title}</div>
+      ${r.answer ? `<div class="rs-answer">${esc(r.answer)}</div>` : ""}
+    </div>`;
+  };
+  const list = items.map((x, i) => row(x, rsPage === 0 && i === 0)).join("");
+  const pager =
+    n > 10
+      ? `<div class="rs-pager">
+          <div class="seg tiny" id="rs-size">${RS_SIZES.map((s) => `<button data-action="rs-size" data-s="${s}" class="${s === rsSize ? "active" : ""}">${s === "all" ? "すべて" : s + "件"}</button>`).join("")}</div>
+          <div class="rs-nav">
+            <button class="text-btn" data-action="rs-page" data-d="-1" ${rsPage === 0 ? "disabled" : ""}>前へ</button>
+            <span class="rs-range">${start + 1}–${Math.min(start + size, n)}件 / 全${n}件</span>
+            <button class="text-btn" data-action="rs-page" data-d="1" ${rsPage >= pages - 1 ? "disabled" : ""}>次へ</button>
+          </div>
+        </div>`
+      : "";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
+  box.innerHTML = n ? `<div class="rs-list">${list || EMPTY("このページに表示できる結果はありません。")}</div>${pager}` : EMPTY("まだ結果はありません。");
+}
+
+/** Vaultの見直し: 前回の結果がノートに残っていれば、開けるようにしておく */
+async function renderVaultReviewLast() {
+  const out = [];
+  for (const [type, label] of [["connect", "ノートの関係"], ["lint", "ノートの点検"]]) {
+    const f = doneFiles.find((x) => x.name.endsWith("_" + type + ".json"));
+    if (!f) continue;
+    const d = await readDone(f);
+    const sp = d && d.status !== "error" && d.result && d.result.saved_path;
+    if (sp) out.push(`<button class="text-btn" data-action="open-note" data-path="${esc(sp)}">前回の${label}を読む(${esc(taskWhen(d, f.name).slice(0, 10))})</button>`);
+  }
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+  $("#vault-review-last").innerHTML = out.join("");
+}
+
+/** Vaultのリサーチノート(開いたときだけ読む) */
+async function renderResearchNotes() {
   let notes = [];
   try {
     notes = (await GH.listDir(P.research)).filter((f) => f.name.endsWith(".md"));
@@ -1413,35 +1528,6 @@ async function renderExplore() {
         </div></div>`;
       })
       .join("") || EMPTY("Vaultにリサーチノートはまだありません。");
-}
-
-/** 最近のリサーチ: 終わった調べ物を新しい順に。押すと結果(HTML)を全画面で開く */
-async function renderResearchResults(files) {
-  const items = (await Promise.all((files || []).map(async (f) => ({ f, d: await readTask(f) }))))
-    .filter(({ d }) => d && d.status !== "error" && d.result && (d.result.html_path || d.result.saved_path))
-    // 標準版は依頼から数日後に終わることもあるので、終わった時刻の新しい順に並べ直す
-    .sort((x, y) => (taskWhen(y.d, y.f.name) > taskWhen(x.d, x.f.name) ? 1 : -1));
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  $("#research-results").innerHTML =
-    items
-      .map(({ f, d }) => {
-        const r = d.result;
-        const mode = rsMode(d);
-        rsByPath[f.path] = d;
-        // 結果のHTMLが無い古い依頼は、Vaultのノートとして開く
-        const open = r.html_path ? `data-action="rs-open" data-path="${esc(f.path)}"` : `data-action="open-note" data-path="${esc(r.saved_path)}"`;
-        const again =
-          mode === "quick" && rsQuestion(d)
-            ? `<div class="actions"><button data-action="rs-deep" data-q="${esc(rsQuestion(d))}">標準版で今夜調べ直す</button></div>`
-            : "";
-        return `<div class="card clickable rs-item" ${open}>
-        <div class="rs-top">${rsModeBadge(mode)}<span class="rs-date">${esc(taskWhen(d, f.name))}</span></div>
-        <div class="title">${esc(r.title || d.title || "")}</div>
-        ${r.answer ? `<div class="rs-answer">${esc(r.answer)}</div>` : ""}
-        ${again}
-      </div>`;
-      })
-      .join("") || EMPTY("まだ結果はありません。上の入力欄から依頼すると、調べ終わった順にここに並びます。");
 }
 
 // ---------------------------------------------------------------- リサーチ結果の全画面表示
@@ -1515,7 +1601,7 @@ function requestResearch(question, mode) {
   return createTask("research", question.slice(0, 50), { question, mode }, {
     msg:
       mode === "deep"
-        ? "依頼を受け付けました。PCが問いを書き直したら、「依頼の状況」で確認してください。確認すると、その夜に調べます。"
+        ? "依頼を受け付けました。PCが問いを書き直すと、画面上に「確認待ち」と出ます。押して問いを確認してください。"
         : "依頼を受け付けました。数分後に「最近のリサーチ」に結果が出ます。",
   });
 }
@@ -1539,7 +1625,7 @@ async function renderLearn() {
           <button class="warn" data-action="audio-delete-all" data-id="${esc(a.id)}" data-file="${esc(a.file)}" data-title="${esc(a.title)}">GitHubからも削除</button>
         </div></div>`;
       })
-      .join("") || EMPTY("まだ音声はありません。上の入力欄にテーマを書いて依頼してください。");
+      .join("") || EMPTY("まだ音声はありません。");
 }
 
 // ---- Vaultノートを選んで音声化 ----
@@ -1646,7 +1732,7 @@ function renderTrainHome() {
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
     info.innerHTML = cards.length
       ? ""
-      : EMPTY("カードはまだありません。「＋ カードの追加を依頼」を押すと、ClaudeがVaultのフレームからカードを作ります。");
+      : EMPTY("カードはまだありません。");
   }
   updatePendingBadge();
 }
@@ -2191,7 +2277,6 @@ async function renderDrawer(opts = {}) {
           .join("")}</div>
         <div class="dr-legs" aria-hidden="true"><i></i><i></i></div>
       </div>
-      <p class="dr-hint">引き出しを押すと、その分野のフレームが開きます。</p>
       <div class="dr-tools">
         <button class="dr-tool" data-action="goto" data-view="capture"><span>＋</span>追加する</button>
         <button class="dr-tool" data-action="goto" data-view="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>音声で聴く</button>
@@ -2406,7 +2491,7 @@ document.addEventListener("click", async (ev) => {
       toast(e.status === 0 ? "電波がないため、送れませんでした。" : "送れませんでした: " + e.message);
     }
     el.disabled = false;
-    refresh();
+    afterTaskChange();
   }
   else if (a === "note-to-audio") {
     createTask("learn", "音声化: " + el.dataset.title.slice(0, 34), {
@@ -2448,7 +2533,7 @@ document.addEventListener("click", async (ev) => {
     const it = sigById(el.dataset.id);
     if (!it) return;
     goResearch(
-      "兆し「" + (it.title || "") + "」" +
+      SIG_LABEL + "「" + (it.title || "") + "」" +
       (it.observed_use ? "(実際の使われ方: " + it.observed_use + ")" : "") +
       "。人がなぜこの使い方を始めたのか、どこまで広がりそうかを、似た前例と反証を含めて調べてほしい。"
     );
@@ -2491,10 +2576,10 @@ document.addEventListener("click", async (ev) => {
     window.scrollTo(0, 0);
   }
   else if (a === "sig-scan") {
-    const task = await createTask("signals", "兆しを探す", {}, { stay: true });
+    const task = await createTask("signals", SIG_LABEL + "を探す", {}, { stay: true });
     if (!task) return;
     signalsPending = true;
-    toast("兆しを探す依頼を出しました(目安は20分)。", 5000);
+    toast(SIG_LABEL + "を探す依頼を出しました(目安は20分)。", 5000);
     if (view === "news" && knowSub === "signals") drawSignals();
   }
   else if (a === "panel-send") {
@@ -2528,7 +2613,18 @@ document.addEventListener("click", async (ev) => {
     toast("実行ログを開きます。処理が止まっているときは、そこから手動で実行できます。", 5000);
     window.open("https://claude.ai/code/routines", "_blank", "noopener");
   }
-  else if (a === "goto-explore") { exploreSub = "research"; switchView("explore"); }
+  else if (a === "task-sheet") openTaskSheet();
+  else if (a === "rs-size") {
+    rsSize = el.dataset.s;
+    localStorage.setItem("brain.rs.size", rsSize);
+    rsPage = 0;
+    renderResearchResults();
+  }
+  else if (a === "rs-page") {
+    rsPage += Number(el.dataset.d);
+    await renderResearchResults();
+    $("#research-results").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
   else if (a === "goto") { switchView(el.dataset.view); window.scrollTo(0, 0); }
   else if (a === "sub-back") { switchView(VIEW_PARENT[view] || "news"); window.scrollTo(0, 0); }
 
@@ -2542,7 +2638,7 @@ document.addEventListener("click", async (ev) => {
       toast(e.status === 0 ? "電波がないため、取り消せませんでした。" : "失敗: " + e.message);
     }
     el.disabled = false;
-    refresh();
+    afterTaskChange();
   }
 
   else if (a === "delete-file") {
@@ -2556,7 +2652,7 @@ document.addEventListener("click", async (ev) => {
       toast(e.status === 0 ? "電波がないため、削除できませんでした。" : "失敗: " + e.message);
     }
     el.disabled = false;
-    refresh();
+    afterTaskChange();
   }
 
   else if (a === "audio-delete-all") {
@@ -2680,11 +2776,8 @@ $("#kind-toggle").addEventListener("click", (e) => {
   captureKind = b.dataset.kind;
   $$("#kind-toggle button").forEach((x) => x.classList.toggle("active", x === b));
   const hint = $("#capture-hint");
-  if (hint)
-    hint.textContent =
-      captureKind === "kindle"
-        ? "Chromeで read.amazon.co.jp/notebook を開き、本を選んでページの全文をコピーしてから、「クリップボードから読む」を押してください。ハイライトが多い本は、この方法が確実です。入力欄に貼り付けて「保存してAIに整理を依頼」を押しても取り込めます。Kindleアプリの「共有」で送った文章を貼り付けても構いません。どの方法でも、次に書名の確認画面が出ます。"
-        : "書いた文章は、すぐにGitHubの_inboxフォルダに保存されます。電波がないときは端末に保存し、電波が戻ったときに自動で送ります。Vault内のどこに置くかは、Claudeが後で判定します。";
+  hint.hidden = captureKind !== "kindle";
+  hint.textContent = "Chromeで read.amazon.co.jp/notebook を開き、本のページ全体をコピーしてから「クリップボードから読む」を押します。";
   $("#btn-clip").hidden = captureKind !== "kindle";
   if (captureKind === "kindle") $("#capture-text").placeholder = "Kindleノートブックからコピーした文章か、共有されたハイライトを貼り付ける";
   else $("#capture-text").placeholder = "文字で入力するか、キーボードのマイクで音声入力する";
@@ -2693,6 +2786,9 @@ $("#style-toggle").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   learnStyle = b.dataset.style;
   $$("#style-toggle button").forEach((x) => x.classList.toggle("active", x === b));
+});
+$("#rs-notes").addEventListener("toggle", (e) => {
+  if (e.target.open) renderResearchNotes();
 });
 $("#note-picker").addEventListener("toggle", (e) => {
   if (e.target.open && !noteTree) loadNoteTree();
@@ -2731,6 +2827,12 @@ function toggleMic() {
 window.addEventListener("online", () => { setNet(true); syncAll(); });
 window.addEventListener("offline", () => setNet(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !session) syncAll(); });
+// 依頼が動いている間は、1分ごとに状況を読み直す(画面を見ているときだけ)
+setInterval(() => {
+  if (document.hidden || !GH.configured() || !taskState.list.length) return;
+  if (view === "explore") refresh();
+  else loadTaskState();
+}, 60000);
 
 boot();
 
