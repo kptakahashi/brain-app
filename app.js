@@ -31,6 +31,7 @@ const P = {
   signalsLatest: "brain/signals/latest.json",
   panelIndex: "brain/panel/results/index.json",
   panelDir: "brain/panel/results",
+  practiceIndex: "brain/practice/index.json",
 };
 
 // ---------------------------------------------------------------- ローカル保存(IndexedDB)
@@ -142,6 +143,10 @@ async function handleSharedIntake() {
     }
   } catch {}
   if (!data || !(data.text || "").trim()) return toast("共有された内容を受け取れませんでした。もう一度共有してください。", 5000);
+  if (EX_MARK.test(data.text)) {
+    switchView("think");
+    return exPasteModal(null, data.text);
+  }
   showKindleConfirm(data);
 }
 
@@ -654,6 +659,7 @@ function newsDetail(id) {
       ? '<a class="news-open" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">元の記事を開く</a>'
       : "") +
     '<button data-action="news-deep" data-id="' + esc(it.id || "") + '">リサーチする</button>' +
+    '<button data-action="ex-start" data-k="news" data-id="' + esc(it.id || "") + '">説明の練習</button>' +
     '<button class="warn" data-action="news-hide" data-id="' + esc(it.id || "") + '">関心がない</button>' +
     "</div>";
   $("#modal").hidden = false;
@@ -985,7 +991,8 @@ function bookDetail(id) {
     <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}</span>
     ${b.why ? `<div class="kn-block"><b>この本を選んだ理由</b>${esc(b.why)}</div>` : ""}
     <div class="btn-row"><a class="ghost kn-buy" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a>
-      <button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button></div>
+      <button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button>
+      <button class="ghost" data-action="ex-start" data-k="book" data-id="${esc(b.id)}">説明の練習</button></div>
     ${evidenceHtml(b.evidence, "選んだ根拠")}
     ${framesHtml(b.frames)}
     <div class="kn-block"><b>読書の状況</b>
@@ -1960,6 +1967,7 @@ ${topic}
 読み込みの報告は不要です。①観察した事象の解像度を上げる短い問い(3-6行)から始めてください。`;
 
 async function renderThink() {
+  renderExplain();
   let items = [];
   try {
     const months = (await GH.listDir(P.sessions)).filter((f) => f.type === "dir");
@@ -1976,6 +1984,193 @@ async function renderThink() {
         <div class="title">${esc(f.name.replace(/\.md$/, ""))}</div></div>`
       )
       .join("") || EMPTY("まだ思考セッションの記録はありません。");
+}
+
+// ---------------------------------------------------------------- 説明の練習(ChatGPT の音声会話で説明し、記録を Claude が評価する)
+// 1. 題材の「説明の練習」を押す → 指示文をコピーし、chatgpt.com/?q= で ChatGPT を開く(URL に入れるのは題材の要点と進め方だけ)
+// 2. 音声で説明し、質問に答える → 最後に「記録」と送ると、ChatGPT が決まった形の記録を出す
+// 3. その記録を共有かコピーで Brain に渡す → 依頼 explain → Claude が brain/practice/ に評価を書く
+const EX_MARK = /【説明の練習の記録】/;
+let explainOpen = null; // 始めたが、記録をまだ送っていない練習 [{ id, kind, ref, title, points, started }]
+let practiceIndex = null;
+let practicePending = [];
+
+function exMaterial(k, id) {
+  if (k === "news") {
+    const it = newsItem(id);
+    if (!it) return null;
+    return { kind: k, ref: id, title: it.headline || it.title || "", source: it.source || "", points: [].concat(it.summary || [], it.so_what || []).filter(Boolean) };
+  }
+  if (k === "book") {
+    const b = bookById(id);
+    if (!b) return null;
+    return { kind: k, ref: id, title: "『" + (b.ja_title || b.title) + "』", source: b.author || "", points: [b.why].filter(Boolean), book: true };
+  }
+  if (k === "frame") {
+    const c = findCard(id);
+    if (!c) return null;
+    return { kind: k, ref: id, title: c.word, source: "思考のフレーム", points: [c.summary].filter(Boolean) };
+  }
+  return null;
+}
+
+/** ChatGPT に送る指示文。URL に入れるので短く保ち、個人のメモは入れない */
+function explainPrompt(m, id) {
+  let pts = m.points.map((x) => "- " + String(x).trim()).join("\n");
+  if (pts.length > 600) pts = pts.slice(0, 600) + "…"; // URL が長すぎると開けないことがあるので、要点は短く切る
+  return `あなたは、私の「説明の練習」の聞き手です。このあと音声で会話します。
+
+題材: ${m.title}${m.source ? "(" + m.source + ")" : ""}
+練習ID: ${id}
+題材の要点(私の説明とのずれを確かめるためのものです。私には先に言わないでください):
+${pts || "- (要点なし)"}${m.book ? "\n- この本について、あなたが知っている内容も使ってください" : ""}
+
+進め方:
+1. 最初は「どうぞ、説明してください」とだけ言ってください。私は題材を見ずに、初めて聞く後輩に説明するつもりで話します。
+2. 説明を聞いたら、私の主張を1文にまとめて返してください。
+3. 初めて聞く人が分からない点を、質問として1つずつ聞いてください。私が答えてから次の質問に進みます。質問は3つまでです。
+4. 要点とずれていたり抜けていたりしたら、正しい答えは言わずに、どこがずれているかだけ伝えてください。
+5. 私の代わりに説明し直したり、模範の説明を言ったりしないでください。
+6. 質問が終わったら、もう一度最初から1分で説明するよう頼んでください。
+7. 私が文字で「記録」と送ったら、次の形で記録を出してください。私の発言は要約せず、話したとおりに書いてください。
+
+【説明の練習の記録】
+練習ID: ${id}
+題材: ${m.title}
+最初の説明:
+質問と私の答え:
+最後の説明:
+あなたから見て、私がまだ分かっていない点:
+
+それでは始めます。最初の一言だけ返してください。`;
+}
+
+async function exStart(k, id) {
+  const m = exMaterial(k, id);
+  if (!m) return toast("題材を読み込めませんでした。");
+  const pid = "x" + stamp();
+  const text = explainPrompt(m, pid);
+  if (!explainOpen) explainOpen = (await DB.get("explainOpen")) || [];
+  explainOpen.unshift({ id: pid, kind: m.kind, ref: m.ref, title: m.title, points: m.points, started: today() });
+  explainOpen = explainOpen.slice(0, 20);
+  await DB.set("explainOpen", explainOpen);
+  // 先にコピーする(ChatGPT が開くと、この画面からはコピーできなくなる)。URL で文が入らなかったときは貼り付けて送る
+  let copied = true;
+  try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+  window.open("https://chatgpt.com/?q=" + encodeURIComponent(text), "_blank", "noopener");
+  toast(
+    (copied ? "指示文をコピーして、ChatGPT を開きました。文が入っていなければ、貼り付けて送ってください。" : "ChatGPT を開きました。") +
+      "送ったあと、音声会話のボタンを押して説明を始めてください。",
+    7000
+  );
+}
+
+async function renderExplain() {
+  const root = $("#ex-list");
+  if (!root) return;
+  if (!explainOpen) explainOpen = (await DB.get("explainOpen")) || [];
+  if (!practiceIndex) practiceIndex = (await DB.get("practiceIndex")) || null;
+  drawExplain();
+  try {
+    const [{ data }, pend] = await Promise.all([GH.getJSON(P.practiceIndex, []), readTasks(P.pending, "explain", 6).catch(() => [])]);
+    practiceIndex = Array.isArray(data) ? data : [];
+    await DB.set("practiceIndex", practiceIndex);
+    practicePending = pend.map(({ f, d }) => ({ f, title: (d && d.title) || f.name }));
+  } catch {
+    if (!practiceIndex) practiceIndex = [];
+  }
+  if (view === "think") drawExplain();
+}
+
+function drawExplain() {
+  const open = (explainOpen || [])
+    .map((x) => `<div class="card ex-open">
+      <div class="title">${esc(x.title)}</div>
+      <div class="meta">${esc(x.started || "")} に始めた練習です。ChatGPT に「記録」と送り、出てきた記録を貼ってください。</div>
+      <div class="btn-row"><button class="primary" data-action="ex-paste" data-id="${esc(x.id)}">記録を貼る</button>
+        <button class="ghost" data-action="ex-drop" data-id="${esc(x.id)}">やめる</button></div></div>`)
+    .join("");
+  const pend = practicePending
+    .map((x) => {
+      const i = taskInfo(x.f.name);
+      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `評価を依頼してから${i.mins}分経過(目安は${i.eta}分)` : ""}</small></div>`;
+    })
+    .join("");
+  const done = (practiceIndex || [])
+    .map((r) => `<button class="card clickable ex-done" data-action="ex-open" data-path="${esc(r.path)}">
+      <div class="title">${esc(r.title || "")}</div>
+      <div class="meta">${esc(r.date || "")}・伝わりやすさ ${esc(String(r.score_first ?? "?"))} → ${esc(String(r.score_last ?? "?"))}(5点満点)</div></button>`)
+    .join("");
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
+  $("#ex-list").innerHTML =
+    open + pend + done ||
+    `<p class="hint">ニュース・本・引き出しのカードにある「説明の練習」を押すと、ここに練習が出ます。</p>`;
+}
+
+function exPasteModal(id, text) {
+  if (!id && text) {
+    const m = text.match(/練習ID[:：]\s*(x\d[\w-]*)/);
+    if (m) id = m[1];
+  }
+  const x = (explainOpen || []).find((y) => y.id === id);
+  $("#modal-title").textContent = "練習の記録を貼る";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+  $("#modal-body").innerHTML = `${x ? `<p class="hint">題材: ${esc(x.title)}</p>` : ""}
+    <textarea id="ex-record" rows="12" placeholder="ChatGPT が出した【説明の練習の記録】をここに貼ってください">${esc(text || "")}</textarea>
+    <div class="btn-row"><button class="ghost" data-action="ex-clip">コピーした記録を貼る</button>
+      <button class="primary" data-action="ex-send" data-id="${esc(id || "")}">評価を依頼する</button></div>
+    <p class="hint">Claude が記録を読み、主張が1文で言えているか、初めて聞く人に伝わるか、次に何を練習するかを返します。</p>`;
+  $("#modal").hidden = false;
+}
+
+async function exSend(id) {
+  const record = ($("#ex-record").value || "").trim();
+  if (record.length < 40) return toast("記録が短すぎます。ChatGPT が出した記録をそのまま貼ってください。");
+  if (!id) {
+    const m = record.match(/練習ID[:：]\s*(x\d[\w-]*)/);
+    if (m) id = m[1];
+  }
+  const x = (explainOpen || []).find((y) => y.id === id);
+  const t = record.match(/題材[:：]\s*(.+)/);
+  const title = (x && x.title) || (t ? t[1].trim() : "題材不明");
+  const task = await createTask(
+    "explain",
+    ("説明の練習: " + title).slice(0, 60),
+    { practice_id: id || null, kind: x ? x.kind : null, ref: x ? x.ref : null, title, points: x ? x.points : [], record },
+    { stay: true }
+  );
+  if (!task) return;
+  explainOpen = (explainOpen || []).filter((y) => y.id !== id);
+  await DB.set("explainOpen", explainOpen);
+  closeModal();
+  toast("評価を依頼しました。数分から20分ほどで、考えるタブに結果が出ます。", 5000);
+  renderExplain();
+}
+
+async function exOpen(path) {
+  $("#modal-title").textContent = "説明の練習";
+  $("#modal-body").innerHTML = '<div class="kn-empty"><span class="spinner"></span>読み込み中…</div>';
+  $("#modal").hidden = false;
+  let r;
+  try { r = (await GH.getJSON(path, null)).data; } catch {}
+  if (!r) {
+    $("#modal-body").textContent = "評価を読み込めませんでした。電波がない可能性があります。";
+    return;
+  }
+  const li = (a) => (Array.isArray(a) && a.length ? "<ul>" + a.map((y) => "<li>" + esc(y) + "</li>").join("") + "</ul>" : "");
+  const qa = (r.qa || []).map((y) => `<div class="ex-qa"><b>問い: ${esc(y.q || "")}</b><div>${esc(y.a || "")}</div></div>`).join("");
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
+  $("#modal-body").innerHTML = `<h3 class="ex-title">${esc(r.title || "")}</h3>
+    <div class="meta">${esc(r.date || "")}</div>
+    <div class="kn-block"><b>伝わりやすさ(5点満点)</b>最初の説明 ${esc(String(r.score_first ?? "?"))}点 → 最後の説明 ${esc(String(r.score_last ?? "?"))}点<br>${esc(r.score_reason || "")}</div>
+    ${r.claim ? `<div class="kn-block"><b>あなたの主張を1文にすると</b>${esc(r.claim)}</div>` : ""}
+    ${(r.gaps || []).length ? `<div class="kn-block"><b>まだ説明できていない点</b>${li(r.gaps)}</div>` : ""}
+    ${r.next ? `<div class="kn-block"><b>次に練習すること</b>${esc(r.next)}</div>` : ""}
+    <details class="ex-raw"><summary>説明と質問のやり取り</summary>
+      <div class="kn-block"><b>最初の説明</b>${esc(r.first || "")}</div>
+      ${qa}
+      <div class="kn-block"><b>最後の説明</b>${esc(r.last || "")}</div>
+    </details>`;
 }
 
 // ---------------------------------------------------------------- 引き出し(フレームを引き出し→箱→カードで見る)
@@ -2268,6 +2463,7 @@ async function renderDrawer(opts = {}) {
           ${listenButton(C)}
           <div id="dr-audio"></div>
           ${C.path ? `<button class="dr-read" data-action="open-note" data-path="${esc(C.path)}">本文を読む</button>` : ""}
+          <button class="dr-read" data-action="ex-start" data-k="frame" data-id="${esc(C.word)}">説明の練習</button>
         </div>
       </article>`;
   } else if (D) {
@@ -2709,6 +2905,22 @@ document.addEventListener("click", async (ev) => {
     document.body.classList.remove("has-player");
   }
 
+  else if (a === "ex-start") exStart(el.dataset.k, el.dataset.id);
+  else if (a === "ex-paste") exPasteModal(el.dataset.id, "");
+  else if (a === "ex-send") exSend(el.dataset.id);
+  else if (a === "ex-open") exOpen(el.dataset.path);
+  else if (a === "ex-drop") {
+    explainOpen = (explainOpen || []).filter((y) => y.id !== el.dataset.id);
+    DB.set("explainOpen", explainOpen);
+    drawExplain();
+  }
+  else if (a === "ex-clip") {
+    try {
+      $("#ex-record").value = await navigator.clipboard.readText();
+    } catch {
+      toast("コピーした内容を読めませんでした。入力欄を長押しして貼り付けてください。", 5000);
+    }
+  }
   else if (a === "think-open") {
     const topic = $("#think-topic").value.trim();
     if (!topic) return toast("テーマを入力してください。");
