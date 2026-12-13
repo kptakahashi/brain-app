@@ -705,7 +705,7 @@ async function newsOlder() {
 }
 
 
-// ---------------------------------------------------------------- 知るの面(ニュース/本/兆し)
+// ---------------------------------------------------------------- 知るの面(ニュース/本/特異点)
 // タブを増やさず、知るの上の切り替えで移る。どれも「外から理解の材料を入れる」もの
 let knowSub = localStorage.getItem("brain.know.sub") || "news";
 if (!["news", "books", "signals"].includes(knowSub)) knowSub = "news";
@@ -997,9 +997,9 @@ async function pushBookStatus(job) {
   }, `brain: 本の状態 ${job.id} ${job.status || "解除"}`);
 }
 
-// ---- 兆し
+// ---- 特異点
 // 知るの3つ目の面の呼び名。ここだけ変えれば、タブ・見出し・依頼名がすべて変わる
-const SIG_LABEL = "兆し";
+const SIG_LABEL = "特異点";
 $("#sig-tab").textContent = SIG_LABEL;
 const SIG_ANOMALY = { overuse: "想定以上の頻度で使う", repurpose: "想定外の用途", self_mod: "利用者が改造", unexpected_buyer: "想定外の買い手", unexpected_time_place: "想定外の時間・場所" };
 const SIG_CATEGORY = { entertainment: "エンタメ", goods: "日用品・グッズ" };
@@ -2732,7 +2732,7 @@ $("#explore-seg").addEventListener("click", (e) => {
 });
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 // ---------------------------------------------------------------- 横スワイプで面を切り替える
-// 知る(ニュース/本/兆し)・調べる(深掘り/パネル)で、左右に払うと隣の面へ移る
+// 知る(ニュース/本/特異点)・調べる(深掘り/パネル)で、左右に払うと隣の面へ移る
 const SWIPE_SUBS = {
   news: { order: ["news", "books", "signals"], cur: () => knowSub, go: (k) => { setKnowSub(k); renderKnow(); } },
   explore: { order: ["research", "panel"], cur: () => exploreSub, go: (k) => { setExploreSub(k); renderExploreAll(); } },
