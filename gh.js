@@ -68,7 +68,7 @@ const GH = (() => {
 
   function headers(extra = {}) {
     const c = loadCfg();
-    if (!c || !c.token) throw new GHError("GitHubの設定が未完了です", 0);
+    if (!c || !c.token) throw new GHError("GitHubへの接続設定がまだ済んでいません", 0);
     return {
       Authorization: "Bearer " + c.token,
       "X-GitHub-Api-Version": "2022-11-28",
@@ -92,12 +92,12 @@ const GH = (() => {
     try {
       res = await fetch(url, opts);
     } catch {
-      throw new GHError("オフライン(GitHubに接続できません)", 0);
+      throw new GHError("ネットワークにつながらないため、GitHubと通信できません", 0);
     }
     if (res.status === 401 || res.status === 403) {
       const body = await res.text();
-      if (/rate limit/i.test(body)) throw new GHError("GitHubのレート上限。しばらく待ってください", 403);
-      throw new GHError("トークンが無効か、権限が足りません", res.status);
+      if (/rate limit/i.test(body)) throw new GHError("GitHubへの1時間あたりのアクセス上限に達しました。しばらく待ってから操作してください", 403);
+      throw new GHError("アクセストークンが無効か、必要な権限がありません", res.status);
     }
     return res;
   }
@@ -111,9 +111,9 @@ const GH = (() => {
       { headers: headers({ Accept: "application/vnd.github+json" }), cache: "no-store" }
     );
     if (res.status === 404) return null;
-    if (!res.ok) throw new GHError(`読み込み失敗 (${res.status}): ${path}`, res.status);
+    if (!res.ok) throw new GHError(`ファイルを読み込めませんでした(エラー${res.status}): ${path}`, res.status);
     const j = await res.json();
-    if (Array.isArray(j)) throw new GHError("ディレクトリです: " + path, 400);
+    if (Array.isArray(j)) throw new GHError("ファイルではなくフォルダです: " + path, 400);
     return { text: j.content ? b64ToUtf8(j.content) : "", sha: j.sha, size: j.size };
   }
 
@@ -134,7 +134,7 @@ const GH = (() => {
       contentsUrl(path) + "?ref=" + encodeURIComponent(branch()),
       { headers: headers({ Accept: "application/vnd.github.raw" }) }
     );
-    if (!res.ok) throw new GHError(`取得失敗 (${res.status}): ${path}`, res.status);
+    if (!res.ok) throw new GHError(`ファイルを取得できませんでした(エラー${res.status}): ${path}`, res.status);
     return await res.blob();
   }
 
@@ -145,7 +145,7 @@ const GH = (() => {
       { headers: headers({ Accept: "application/vnd.github.raw" }), cache: "no-store" }
     );
     if (res.status === 404) return null;
-    if (!res.ok) throw new GHError(`取得失敗 (${res.status}): ${path}`, res.status);
+    if (!res.ok) throw new GHError(`ファイルを取得できませんでした(エラー${res.status}): ${path}`, res.status);
     return await res.text();
   }
 
@@ -156,7 +156,7 @@ const GH = (() => {
       `${API}/repos/${c.owner}/${c.repo}/git/trees/${encodeURIComponent(branch())}?recursive=1`,
       { headers: headers({ Accept: "application/vnd.github+json" }), cache: "no-store" }
     );
-    if (!res.ok) throw new GHError(`一覧取得失敗 (${res.status})`, res.status);
+    if (!res.ok) throw new GHError(`ファイルの一覧を取得できませんでした(エラー${res.status})`, res.status);
     const j = await res.json();
     return Array.isArray(j.tree) ? j.tree : [];
   }
@@ -168,7 +168,7 @@ const GH = (() => {
       { headers: headers({ Accept: "application/vnd.github+json" }), cache: "no-store" }
     );
     if (res.status === 404) return [];
-    if (!res.ok) throw new GHError(`一覧取得失敗 (${res.status}): ${path}`, res.status);
+    if (!res.ok) throw new GHError(`ファイルの一覧を取得できませんでした(エラー${res.status}): ${path}`, res.status);
     const j = await res.json();
     return Array.isArray(j) ? j : [];
   }
@@ -205,10 +205,10 @@ const GH = (() => {
         headers: headers({ "Content-Type": "application/json", Accept: "application/vnd.github+json" }),
         body: JSON.stringify(retryBody),
       });
-      if (!res2.ok) throw new GHError(`書き込み失敗 (${res2.status}): ${path}`, res2.status);
+      if (!res2.ok) throw new GHError(`ファイルを保存できませんでした(エラー${res2.status}): ${path}`, res2.status);
       return await res2.json();
     }
-    if (!res.ok) throw new GHError(`書き込み失敗 (${res.status}): ${path}`, res.status);
+    if (!res.ok) throw new GHError(`ファイルを保存できませんでした(エラー${res.status}): ${path}`, res.status);
     return await res.json();
   }
 
@@ -242,7 +242,7 @@ const GH = (() => {
         headers: headers({ Accept: "application/vnd.github+json" }),
         cache: "no-store",
       });
-      if (!res.ok) throw new GHError(`リポジトリに接続できません (${res.status})`, res.status);
+      if (!res.ok) throw new GHError(`リポジトリに接続できません(エラー${res.status})。ユーザー名とリポジトリ名を確かめてください`, res.status);
       const j = await res.json();
       return {
         ok: true,

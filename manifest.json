@@ -1,7 +1,7 @@
 {
-  "name": "Brain — 第二の脳",
+  "name": "Brain",
   "short_name": "Brain",
-  "description": "インプット・アウトプットループを高速化する第二の脳+思考トレーナー",
+  "description": "ニュースと本から情報を集め、Vaultにメモを記録し、思考フレームを練習するアプリ",
   "id": "brain-pwa",
   "start_url": "./",
   "scope": "./",
