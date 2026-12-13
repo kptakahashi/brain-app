@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 
@@ -229,6 +229,9 @@
     <div class="card clickable" data-action="goto" data-view="train">
       <div class="title">フレームの練習<span id="train-badge" class="nav-badge inline" hidden></span></div>
     </div>
+    <h2>説明の練習</h2>
+    <p class="hint">ニュース・本・引き出しのカードで「説明の練習」を押すと、ChatGPTが聞き手になり、音声で質問を返します。終わったらChatGPTに「記録」と送り、出てきた記録をここに貼るか、共有ボタンでBrainに送ってください。Claudeが評価して、ここに結果を残します。</p>
+    <div id="ex-list" class="cards"></div>
     <h2>Claudeと対話する</h2>
     <div class="input-card">
       <textarea id="think-topic" rows="3" placeholder="考えたい出来事やテーマ(例: ゴルフ場に来る若い人が減っている理由を考えたい)"></textarea>
@@ -280,7 +283,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="gh.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
