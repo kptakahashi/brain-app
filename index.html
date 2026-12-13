@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101116" media="(prefers-color-scheme: dark)">
 <title>Brain</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 
@@ -107,10 +107,11 @@
     <div class="input-card">
       <textarea id="research-q" rows="3" placeholder="気になる問いを投げる(例: 習慣形成の66日説は学術的に本当か)"></textarea>
     </div>
-    <div class="btn-row">
-      <button class="primary" data-action="task-research">リサーチを依頼</button>
+    <div class="btn-row wrap rs-modes">
+      <button class="primary" data-action="task-research" data-mode="quick">今すぐ調べる(簡易・数分)</button>
+      <button class="ghost" data-action="task-research" data-mode="deep">今夜じっくり調べる(翌朝)</button>
     </div>
-    <p class="hint">学術論文・一次資料を優先して調査し、出典付きでVaultに保存します。依頼はGitHubに記録され、Claudeが処理します。</p>
+    <p class="hint"><b>簡易版</b>は無料ですぐ返ってきますが、読むのは数ページだけです。<b>標準版</b>は複数の出典を突き合わせて確かめ、翌朝に届きます(PCが問いを整えたら、下の「依頼の状況」で確認してから今夜実行)。</p>
 
     <h2>つながり<span class="h-note">内の知を結ぶ</span></h2>
     <div class="btn-row">
@@ -120,8 +121,12 @@
 
     <h2>依頼の状況</h2>
     <div id="explore-tasks" class="cards"></div>
-    <h2>最近のリサーチノート</h2>
-    <div id="research-notes" class="cards"></div>
+    <h2>最近のリサーチ<span class="h-note">押すと結果を開く</span></h2>
+    <div id="research-results" class="cards"></div>
+    <details class="rs-notes">
+      <summary>Vaultのリサーチノート</summary>
+      <div id="research-notes" class="cards"></div>
+    </details>
     </div>
     <div id="explore-panel" class="kn" hidden>
       <p class="kn-kicker">PERSONA PANEL</p>
@@ -280,9 +285,19 @@
   </div>
 </div>
 
+<!-- リサーチ結果(HTML)を全画面で読む。中身はスクリプトを動かさない sandbox の iframe に入れる -->
+<div id="rv" class="rv" hidden>
+  <div class="rv-head">
+    <button class="icon-btn" data-action="rv-close" aria-label="戻る"><svg><use href="#i-back"/></svg></button>
+    <div id="rv-title" class="rv-title"></div>
+  </div>
+  <iframe id="rv-frame" title="リサーチ結果" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+  <div id="rv-foot" class="rv-foot" hidden></div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="gh.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

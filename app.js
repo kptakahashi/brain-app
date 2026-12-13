@@ -415,18 +415,20 @@ async function createTask(type, title, payload, opts = {}) {
   if (ok && opts.stay) return task;
   if (ok) {
     switchView("explore");
-    toast("受け付けました。AIが自動で処理します。完了するとここに結果が出ます。", 6000);
+    toast(opts.msg || "受け付けました。AIが自動で処理します。完了するとここに結果が出ます。", 6000);
   }
   refresh();
   return task;
 }
 
 async function listTasks() {
-  const out = { pending: [], done: [] };
+  const out = { pending: [], done: [], researchDone: [] };
   try {
     out.pending = (await GH.listDir(P.pending)).filter((f) => f.name.endsWith(".json"));
     const done = (await GH.listDir(P.done)).filter((f) => f.name.endsWith(".json"));
-    out.done = done.sort((a, b) => (a.name < b.name ? 1 : -1)).slice(0, 8);
+    done.sort((a, b) => (a.name < b.name ? 1 : -1));
+    out.done = done.slice(0, 8);
+    out.researchDone = done.filter((f) => isResearchFile(f.name)).slice(0, 15);
     pendingTaskCount = out.pending.length;
     updatePendingBadge();
   } catch {}
@@ -484,7 +486,7 @@ function goResearch(question) {
   q.value = question;
   window.scrollTo(0, 0);
   q.focus();
-  toast("問いを入れました。手直しして「リサーチを依頼」を押してください。", 4500);
+  toast("問いを入れました。手直しして「今すぐ調べる」か「今夜じっくり調べる」を押してください。", 4500);
 }
 
 
@@ -1236,15 +1238,105 @@ function taskInfo(name) {
 }
 
 // ---------------------------------------------------------------- 探る
+// リサーチ依頼の状態(PCのランナーとの取り決め)
+//   簡易(quick): pending → running → done
+//   標準(deep):  pending → awaiting_confirm(PCが問いを整える) → approved(アプリで確認) → 02:00 に running → done
+const RS_STATUS = {
+  pending: "受付済み",
+  awaiting_confirm: "確認待ち",
+  approved: "今夜実行予定",
+  running: "実行中",
+  done: "完了",
+  error: "エラー",
+};
+const RS_MODE = { quick: "簡易版", deep: "標準版" };
+const isResearchFile = (name) => /_research\.json$/.test(name);
+const taskCache = {}; // sha → 依頼JSON。同じ中身は取り直さない
+const rsByPath = {};  // 完了した依頼のパス → 依頼JSON(結果を開く時に使う)
+
+async function readTask(f) {
+  if (f.sha && taskCache[f.sha]) return taskCache[f.sha];
+  let d = null;
+  try { d = (await GH.getJSON(f.path, null)).data; } catch {}
+  if (d && f.sha) taskCache[f.sha] = d;
+  return d;
+}
+
+/** 依頼の時刻("YYYY-MM-DD HH:MM")。終わった時刻があればそれ、なければ依頼した時刻 */
+function taskWhen(d, name) {
+  const iso = (d && (d.completed_at || d.finished_at || d.done_at || d.updated_at || d.created)) || "";
+  const t = iso ? new Date(iso) : null;
+  if (t && !isNaN(t)) {
+    const p = (n) => String(n).padStart(2, "0");
+    return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`;
+  }
+  const m = (name || "").match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})/);
+  return m ? `${m[1]} ${m[2]}:${m[3]}` : "";
+}
+
+function rsMode(d) {
+  const m = (d && ((d.result && d.result.mode) || (d.payload && d.payload.mode))) || "";
+  return m === "deep" || m === "quick" ? m : "";
+}
+const rsModeBadge = (mode) => (mode ? `<span class="badge rs-${mode}">${RS_MODE[mode]}</span>` : "");
+const rsQuestion = (d) => (d && d.payload && (d.payload.question || d.payload.sharpened_question)) || "";
+
+/** 処理待ち・処理中の調べ物1件のカード */
+function researchPendingCard(f, d) {
+  const st = d.status || "pending";
+  const mode = rsMode(d);
+  const p = d.payload || {};
+  const del = `<button class="warn" data-action="cancel-task" data-path="${esc(f.path)}" data-name="${esc(d.title || f.name)}">取り消す</button>`;
+  if (st === "awaiting_confirm") {
+    return `<div class="card rs-confirm">
+      <div><span class="badge amber">${RS_STATUS.awaiting_confirm}</span>${rsModeBadge(mode)}</div>
+      <div class="rs-label">元の問い</div>
+      <div class="rs-orig">${esc(p.question || d.title || "")}</div>
+      <div class="rs-label">PCが整えた問い(直せます)</div>
+      <textarea class="rs-sq" rows="4">${esc(p.sharpened_question || p.question || "")}</textarea>
+      <div class="actions">
+        <button class="ok" data-action="rs-approve" data-path="${esc(f.path)}">これで調べる(今夜)</button>
+        ${del}
+      </div>
+    </div>`;
+  }
+  const label = RS_STATUS[st] || st;
+  const cls = st === "error" ? "error" : st === "approved" ? "" : "running";
+  const spin = st === "running" || st === "pending" ? '<span class="spinner"></span>' : "";
+  const note =
+    st === "error" ? `<div class="meta" style="color:var(--err)">${esc(d.error || "エラー")}</div>`
+    : st === "approved" ? `<div class="meta">今夜 2:00 からPCが調べます(1晩に1件)。翌朝ここに届きます。</div>`
+    : st === "pending" && mode === "deep" ? `<div class="meta">PCが問いを整えています。整ったら、ここで確認をお願いします。</div>`
+    : st === "pending" ? `<div class="meta">PCが受け取るのを待っています。数分で結果が出ます。</div>`
+    : "";
+  const q = st === "approved" ? p.sharpened_question || p.question : p.question;
+  return `<div class="card">
+    <div><span class="badge ${cls}">${spin}${esc(label)}</span>${rsModeBadge(mode)}${esc(d.title || "")}</div>
+    ${q && q !== d.title ? `<div class="rs-orig">${esc(q)}</div>` : ""}
+    ${note}
+    <div class="actions">${st === "error" ? `<button data-action="delete-file" data-path="${esc(f.path)}" data-label="この依頼">消す</button>` : st === "running" ? "" : del}</div>
+  </div>`;
+}
+
 async function renderExplore() {
   const t = await listTasks();
+  const pend = await Promise.all(t.pending.map(async (f) => ({ f, d: isResearchFile(f.name) ? await readTask(f) : null })));
+  // 確認待ち・今夜実行予定・エラーは「処理中」に数えない(人やPCの都合で何時間も置かれるため)
+  const waiting = (d) => d && ["awaiting_confirm", "approved", "error"].includes(d.status);
+  const active = pend.filter(({ d }) => !waiting(d));
+  pendingTaskCount = active.length;
+  updatePendingBadge();
   let html = "";
-  if (t.pending.length) {
-    const infos = t.pending.map((f) => taskInfo(f.name));
+  if (active.length) {
+    const infos = active.map(({ f, d }) => {
+      const i = taskInfo(f.name);
+      if (d && rsMode(d) === "quick") i.eta = 10;
+      return i;
+    });
     const oldest = infos.reduce((a, b) => (b.mins > a.mins ? b : a), infos[0]);
     const stuck = oldest.mins != null && oldest.mins > oldest.eta;
     html += `<div class="card run-banner">
-      <div class="title"><span class="spinner"></span>${t.pending.length}件を自動処理中</div>
+      <div class="title"><span class="spinner"></span>${active.length}件を自動処理中</div>
       <div class="meta">${
         stuck
           ? `${oldest.mins}分経過しています。目安(${oldest.eta}分)を超えました。まだ処理中の可能性もありますが、下のボタンで実行ログを確認できます。`
@@ -1253,8 +1345,13 @@ async function renderExplore() {
       <div class="actions"><button data-action="run-now">処理の状況を見る</button></div>
     </div>`;
   }
-  html += t.pending
-    .map((f) => {
+  // 確認待ちを一番上に
+  const order = (d) => (d && d.status === "awaiting_confirm" ? 0 : 1);
+  html += pend
+    .slice()
+    .sort((a, b) => order(a.d) - order(b.d))
+    .map(({ f, d }) => {
+      if (d) return researchPendingCard(f, d);
       const i = taskInfo(f.name);
       const over = i.mins != null && i.mins > i.eta;
       return `<div class="card">
@@ -1264,38 +1361,37 @@ async function renderExplore() {
     </div>`;
     })
     .join("");
-  const dones = await Promise.all(
-    t.done.slice(0, 6).map(async (f) => {
-      let d = null;
-      try { d = (await GH.getJSON(f.path, null)).data; } catch {}
-      return { f, d };
-    })
-  );
+  const dones = await Promise.all(t.done.slice(0, 6).map(async (f) => ({ f, d: await readTask(f) })));
   html += dones
     .map(({ f, d }) => {
       const err = d && d.status === "error";
       const r = (d && d.result) || {};
       const body = err
         ? `<div class="meta" style="color:var(--err)">${esc(d.error || "エラー")}</div>`
-        : r.summary || r.message_for_user || r.summary_for_user
-        ? `<div class="meta">${esc(r.summary || r.message_for_user || r.summary_for_user)}</div>`
+        : r.answer || r.summary || r.message_for_user || r.summary_for_user
+        ? `<div class="meta">${esc(r.answer || r.summary || r.message_for_user || r.summary_for_user)}</div>`
         : "";
+      if (d && r.html_path) rsByPath[f.path] = d;
       // パネルの結果は JSON なので、ノートとしてではなくパネルの画面で開く
-      const open = !r.saved_path
+      const open = r.html_path
+        ? `<button data-action="rs-open" data-path="${esc(f.path)}">結果を見る</button>`
+        : !r.saved_path
         ? ""
         : /\.json$/.test(r.saved_path)
         ? `<button data-action="panel-open" data-path="${esc(r.saved_path)}">結果を見る</button>`
         : `<button data-action="open-note" data-path="${esc(r.saved_path)}">結果を見る</button>`;
       return `<div class="card">
-      <div><span class="badge ${err ? "error" : "done"}">${err ? "エラー" : "完了"}</span>${esc((d && d.title) || f.name.replace(/\.json$/, ""))}</div>
+      <div><span class="badge ${err ? "error" : "done"}">${err ? "エラー" : "完了"}</span>${d && d.type === "research" ? rsModeBadge(rsMode(d)) : ""}${esc((d && (r.title || d.title)) || f.name.replace(/\.json$/, ""))}</div>
       ${body}
       <div class="actions">${open}
         <button data-action="delete-file" data-path="${esc(f.path)}" data-label="この履歴">履歴を消す</button></div>
     </div>`;
     })
     .join("");
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   $("#explore-tasks").innerHTML = html || EMPTY("依頼はありません。");
+
+  await renderResearchResults(t.researchDone);
 
   let notes = [];
   try {
@@ -1317,6 +1413,111 @@ async function renderExplore() {
         </div></div>`;
       })
       .join("") || EMPTY("まだリサーチノートはありません。");
+}
+
+/** 最近のリサーチ: 終わった調べ物を新しい順に。押すと結果(HTML)を全画面で開く */
+async function renderResearchResults(files) {
+  const items = (await Promise.all((files || []).map(async (f) => ({ f, d: await readTask(f) }))))
+    .filter(({ d }) => d && d.status !== "error" && d.result && (d.result.html_path || d.result.saved_path))
+    // 標準版は依頼から数日後に終わることもあるので、終わった時刻の新しい順に並べ直す
+    .sort((x, y) => (taskWhen(y.d, y.f.name) > taskWhen(x.d, x.f.name) ? 1 : -1));
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
+  $("#research-results").innerHTML =
+    items
+      .map(({ f, d }) => {
+        const r = d.result;
+        const mode = rsMode(d);
+        rsByPath[f.path] = d;
+        // 結果のHTMLが無い古い依頼は、Vaultのノートとして開く
+        const open = r.html_path ? `data-action="rs-open" data-path="${esc(f.path)}"` : `data-action="open-note" data-path="${esc(r.saved_path)}"`;
+        const again =
+          mode === "quick" && rsQuestion(d)
+            ? `<div class="actions"><button data-action="rs-deep" data-q="${esc(rsQuestion(d))}">これを今夜じっくり調べる</button></div>`
+            : "";
+        return `<div class="card clickable rs-item" ${open}>
+        <div class="rs-top">${rsModeBadge(mode)}<span class="rs-date">${esc(taskWhen(d, f.name))}</span></div>
+        <div class="title">${esc(r.title || d.title || "")}</div>
+        ${r.answer ? `<div class="rs-answer">${esc(r.answer)}</div>` : ""}
+        ${again}
+      </div>`;
+      })
+      .join("") || EMPTY("まだ結果はありません。上で問いを投げると、終わった順にここに並びます。");
+}
+
+// ---------------------------------------------------------------- リサーチ結果の全画面表示
+
+async function openResearch(path) {
+  let d = rsByPath[path];
+  try {
+    if (!d) d = (await GH.getJSON(path, null)).data;
+    const r = (d && d.result) || {};
+    if (!r.html_path) return toast("結果のファイルがありません");
+    toast("読み込み中…", 1200);
+    const html = await GH.getRaw(r.html_path);
+    if (html == null) return toast("結果のファイルが見つかりません: " + r.html_path);
+    showViewer(d, html);
+  } catch (e) {
+    toast(e.status === 0 ? "電波がないため開けません" : "開けませんでした: " + e.message);
+  }
+}
+
+function showViewer(d, html) {
+  const r = d.result || {};
+  $("#rv-title").textContent = r.title || d.title || "リサーチ結果";
+  const foot = $("#rv-foot");
+  const q = rsQuestion(d);
+  foot.hidden = !(rsMode(d) === "quick" && q);
+  // eslint-disable-next-line no-unsanitized/property -- 差し込む値は esc() 済み
+  foot.innerHTML = foot.hidden ? "" : `<span class="rv-note">簡易版(数ページだけ読んだ結果)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">これを今夜じっくり調べる</button>`;
+  const fr = $("#rv-frame");
+  fr.onload = () => wireViewerFrame(fr);
+  fr.srcdoc = html;
+  $("#rv").hidden = false;
+  document.body.classList.add("rv-open");
+  history.pushState({ ...screenState(), rv: true }, "");
+}
+
+/** iframe の中のリンクを整える。
+ *  - 外の出典は新しいタブで開く
+ *  - 「#見出し」へのリンクはページ内で移動(srcdoc の中では素のままだとアプリ自体を読み込んでしまう) */
+function wireViewerFrame(fr) {
+  const doc = fr.contentDocument;
+  if (!doc) return;
+  for (const a of doc.querySelectorAll("a[href]")) {
+    if (!a.getAttribute("href").startsWith("#")) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+  }
+  doc.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    const h = a.getAttribute("href");
+    if (!h.startsWith("#")) return;
+    e.preventDefault();
+    let id = h.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    const target = id ? doc.getElementById(id) || doc.getElementsByName(id)[0] : doc.body;
+    if (target) target.scrollIntoView({ block: "start" });
+  });
+}
+
+function closeViewer() {
+  $("#rv").hidden = true;
+  document.body.classList.remove("rv-open");
+  $("#rv-frame").srcdoc = "";
+  // 「戻る」以外で閉じた時は、積んだ履歴を今の画面に置き換える
+  if (history.state && history.state.rv) history.replaceState(screenState(), "");
+}
+
+/** 調べ物を依頼する。mode = quick(今すぐ・簡易)/ deep(今夜・標準) */
+function requestResearch(question, mode) {
+  return createTask("research", question.slice(0, 50), { question, mode }, {
+    msg:
+      mode === "deep"
+        ? "受け付けました。PCが問いを整えたら「依頼の状況」で確認してください。確認後、今夜調べます。"
+        : "受け付けました。数分で「最近のリサーチ」に結果が出ます。",
+  });
 }
 
 // ---------------------------------------------------------------- 聴く
@@ -1743,8 +1944,9 @@ function closeModal() {
 }
 window.addEventListener("popstate", (e) => {
   const st = e.state;
-  const wasModal = !$("#modal").hidden;
-  if (wasModal) $("#modal").hidden = true;
+  const wasModal = !$("#modal").hidden || !$("#rv").hidden;
+  if (!$("#modal").hidden) $("#modal").hidden = true;
+  if (!$("#rv").hidden) closeViewer();
   if (!st || !st.v) return;
   const same = screenKey(st) === screenKey(screenState());
   if (same && !wasModal) { history.back(); return; } // 見た目の変わらない履歴は飛ばす
@@ -2169,7 +2371,42 @@ document.addEventListener("click", async (ev) => {
     const q = $("#research-q").value.trim();
     if (!q) return toast("問いを入力してください");
     $("#research-q").value = "";
-    createTask("research", q.slice(0, 50), { question: q });
+    requestResearch(q, el.dataset.mode === "deep" ? "deep" : "quick");
+  }
+  else if (a === "rs-open") openResearch(el.dataset.path);
+  else if (a === "rv-close") {
+    if (history.state && history.state.rv) history.back();
+    else closeViewer();
+  }
+  else if (a === "rs-deep") {
+    const q = el.dataset.q || "";
+    if (!q) return;
+    if (!confirm("同じ問いを標準版(今夜じっくり)で依頼しますか?\n\n" + q)) return;
+    el.disabled = true;
+    if (!$("#rv").hidden) closeViewer();
+    await requestResearch(q, "deep");
+  }
+  else if (a === "rs-approve") {
+    const box = el.closest(".card").querySelector("textarea");
+    const q = box ? box.value.trim() : "";
+    if (!q) return toast("問いが空です");
+    el.disabled = true;
+    try {
+      const { data, sha } = await GH.getJSON(el.dataset.path, null);
+      if (!data) toast("依頼が見つかりません(取り消された可能性があります)");
+      else if (data.status !== "awaiting_confirm") toast("依頼の状態が変わっています: " + (RS_STATUS[data.status] || data.status));
+      else {
+        data.status = "approved";
+        data.payload = { ...(data.payload || {}), sharpened_question: q };
+        data.approved_at = new Date().toISOString();
+        await GH.putFile(el.dataset.path, JSON.stringify(data, null, 1), `brain: 調べ物を承認 — ${(data.title || "").slice(0, 40)}`, sha || undefined);
+        toast("今夜 2:00 から調べます。翌朝「最近のリサーチ」に届きます。", 5000);
+      }
+    } catch (e) {
+      toast(e.status === 0 ? "電波がないため送れません" : "失敗: " + e.message);
+    }
+    el.disabled = false;
+    refresh();
   }
   else if (a === "note-to-audio") {
     createTask("learn", "音声化: " + el.dataset.title.slice(0, 34), {
@@ -2407,7 +2644,7 @@ const SWIPE_SUBS = {
 let swipe = null;
 document.addEventListener("touchstart", (e) => {
   swipe = null;
-  if (e.touches.length !== 1 || !SWIPE_SUBS[view] || !$("#modal").hidden) return;
+  if (e.touches.length !== 1 || !SWIPE_SUBS[view] || !$("#modal").hidden || !$("#rv").hidden) return;
   // 入力欄や横にスクロールする場所の上では切り替えない
   if (e.target.closest("input, textarea, select, audio, [data-noswipe]")) return;
   for (let el = e.target; el && el !== document.body; el = el.parentElement) {

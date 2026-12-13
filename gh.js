@@ -138,6 +138,17 @@ const GH = (() => {
     return await res.blob();
   }
 
+  /** テキストを生のまま取得(1MBを超えるHTMLも読める) → 文字列 / 無ければ null */
+  async function getRaw(path) {
+    const res = await request(
+      contentsUrl(path) + "?ref=" + encodeURIComponent(branch()),
+      { headers: headers({ Accept: "application/vnd.github.raw" }), cache: "no-store" }
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) throw new GHError(`取得失敗 (${res.status}): ${path}`, res.status);
+    return await res.text();
+  }
+
   /** リポジトリ全体のファイル一覧を1回の通信で取得 → [{path, type, size}] */
   async function getTree() {
     const c = loadCfg();
@@ -247,7 +258,7 @@ const GH = (() => {
 
   return {
     loadCfg, saveCfg, clearCfg, configured, verify,
-    getFile, getJSON, getBlob, listDir, getTree,
+    getFile, getJSON, getBlob, getRaw, listDir, getTree,
     putFile, updateJSON, deleteFile,
     GHError,
   };
