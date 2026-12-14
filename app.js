@@ -2859,6 +2859,18 @@ function loadNoteAliases() {
   });
   return noteAliasesP.catch(() => { noteAliasesP = null; return null; });
 }
+/** ノートが Vault にあるリンクだけを、押せるリンクの見た目 (.ok) にする。無い名前は普通の文字にする。
+ *  一覧を読めなかったとき (電波が無いなど) は、どれが無いか分からないので、すべてリンクのまま残す */
+async function markWikiLinks(root) {
+  const links = [...root.querySelectorAll("button.wikilink")];
+  if (!links.length) return;
+  const [idx, al] = await Promise.all([loadNoteIndex(), loadNoteAliases()]);
+  for (const b of links) {
+    const key = b.dataset.name.split("/").pop().trim();
+    if (!idx || idx[key] || (al && al[key])) b.classList.add("ok");
+    else b.replaceWith(document.createTextNode(b.textContent));
+  }
+}
 let wikiBusy = false;
 async function openWiki(name) {
   if (wikiBusy) return; // 探している途中にもう一度押されたら、何もしない
@@ -2890,6 +2902,7 @@ async function openNote(path) {
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
     fillNoteImages($("#modal-body"));
+    markWikiLinks($("#modal-body"));
     $("#modal").hidden = false;
   } catch (e) {
     toast(e.message);
