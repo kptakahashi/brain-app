@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 
@@ -226,12 +226,16 @@
 
   <!-- ============ 対話 ============ -->
   <section id="view-think" class="view" hidden>
-    <div class="card clickable" data-action="goto" data-view="train">
-      <div class="title">フレームの練習<span id="train-badge" class="nav-badge inline" hidden></span></div>
-    </div>
-    <h2>説明の練習</h2>
-    <p class="hint">ニュース・特異点・本・引き出しのカードとノート・調べた結果・聴いた音声で「説明の練習」を押すと、ChatGPTが聞き手になり、音声で質問を返します。下の「今日の1問」からも始められます。終わったらChatGPTに「記録」と送り、出てきた記録をここに貼るか、共有ボタンでBrainに送ってください。Claudeが評価して、ここに結果を残します。</p>
-    <div id="ex-list" class="cards"></div>
+    <div id="ex-today"></div>
+    <button class="ex-train" data-action="goto" data-view="train"><span>フレームの練習</span><span id="train-badge" class="nav-badge inline" hidden></span><span class="ex-chev" aria-hidden="true">›</span></button>
+    <details id="ex-howto" class="ex-howto"><summary>練習の進め方</summary>
+      <ol>
+        <li>「練習を始める」を押すと、ChatGPT が開きます。ニュース・特異点・本・引き出し・調べた結果・聴いた音声の各画面にある「説明の練習」からも始められます。</li>
+        <li>ChatGPT の音声会話で、題材を見ずに説明します。ChatGPT が聞き手になり、分からない点を質問します。</li>
+        <li>終わったら ChatGPT に「記録」と送ります。出てきた記録を、下の「記録を貼る」から貼るか、共有ボタンで Brain に送ります。</li>
+        <li>Claude が評価し、点数と次に練習することをここに残します。</li>
+      </ol></details>
+    <div id="ex-list"></div>
     <h2>Claudeと対話する</h2>
     <div class="input-card">
       <textarea id="think-topic" rows="3" placeholder="考えたい出来事やテーマ (例: ゴルフ場に来る若い人が減っている理由を考えたい)"></textarea>
@@ -283,7 +287,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=32"></script>
-<script src="app.js?v=32"></script>
+<script src="gh.js?v=33"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
