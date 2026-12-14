@@ -2832,6 +2832,7 @@ async function fillNoteImages(root) {
 
 /** [[名前]] のリンクを押したとき、Obsidian と同じく名前だけで Vault の中のノートを探して開く */
 let noteIndex = null; // ノートの名前 → リポジトリ内の場所
+let noteAliases = null; // ノートの別名 → リポジトリ内の場所
 async function openWiki(name) {
   try {
     if (!noteIndex) {
@@ -2845,7 +2846,20 @@ async function openWiki(name) {
   } catch {
     noteIndex = null;
   }
-  const path = noteIndex && noteIndex[name];
+  let path = noteIndex && noteIndex[name];
+  // ファイル名に無い名前は、frontmatter の aliases から作った対応表で探す (Thinking の brain/vault_build.py が作る)
+  if (!path) {
+    try {
+      if (!noteAliases) {
+        noteAliases = {};
+        const { data } = await GH.getJSON(P.vault + "/00_索引/_aliases.json", {});
+        for (const [k, v] of Object.entries(data || {})) noteAliases[jaParen(k)] = P.vault + "/" + v;
+      }
+    } catch {
+      noteAliases = null;
+    }
+    path = noteAliases && noteAliases[name];
+  }
   if (!path) return toast("このノートは Vault にまだありません。");
   openNote(path);
 }
