@@ -2176,35 +2176,46 @@ function exToday() {
 
 function drawExplain() {
   const t = exToday();
-  const today = t
-    ? `<div class="card ex-today"><div class="meta">今日の1問・${esc(t.label)}</div>
-      <div class="title">${esc(t.title)}</div>
-      <div class="meta">この題材を、見ずに1分で説明してください。</div>
-      <div class="btn-row"><button class="primary" data-action="ex-start" data-k="${esc(t.k)}" data-id="${esc(t.id)}">説明の練習を始める</button>
-        <button class="ghost" data-action="ex-next">別の題材にする</button></div></div>`
+  // 練習の進め方は、初めて開いたときだけ開いておく
+  const how = $("#ex-howto");
+  if (how && !localStorage.getItem("exHowtoSeen")) { how.open = true; localStorage.setItem("exHowtoSeen", "1"); }
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
+  $("#ex-today").innerHTML = t
+    ? `<section class="ex-today"><h2 class="ex-today-h">今日の1問</h2>
+      <p class="ex-today-src">${esc(t.label)}から出題しています。</p>
+      <p class="ex-today-t">${esc(t.title)}</p>
+      <p class="ex-today-q">この題材を見ずに、1分で説明してください。</p>
+      <button class="primary ex-go" data-action="ex-start" data-k="${esc(t.k)}" data-id="${esc(t.id)}">練習を始める</button>
+      <button class="text-btn ex-skip" data-action="ex-next">別の題材にする</button></section>`
     : "";
-  const open = (explainOpen || [])
-    .map((x) => `<div class="card ex-open">
-      <div class="title">${esc(x.title)}</div>
-      <div class="meta">${esc(x.started || "")} に始めた練習です。ChatGPT に「記録」と送り、出てきた記録を貼ってください。</div>
-      <div class="btn-row"><button class="primary" data-action="ex-paste" data-id="${esc(x.id)}">記録を貼る</button>
-        <button class="ghost" data-action="ex-drop" data-id="${esc(x.id)}">やめる</button></div></div>`)
-    .join("");
+  const openList = explainOpen || [];
+  const open = openList.length
+    ? `<h3 class="ex-h">記録を待っている練習 (${openList.length}件)</h3>
+      <p class="ex-h-note">ChatGPT に「記録」と送り、出てきた記録を貼ってください。</p>
+      <div class="ex-rows">${openList
+        .map((x) => `<div class="ex-row">
+          <div class="ex-row-main"><span class="ex-row-t">${esc(x.title)}</span><span class="ex-row-d">${esc(x.started || "")} に開始</span></div>
+          <button class="ex-row-go" data-action="ex-paste" data-id="${esc(x.id)}">記録を貼る</button>
+          <details class="ex-menu"><summary aria-label="その他の操作">⋯</summary><button data-action="ex-drop" data-id="${esc(x.id)}">この練習をやめる</button></details>
+        </div>`)
+        .join("")}</div>`
+    : "";
   const pend = practicePending
     .map((x) => {
       const i = taskInfo(x.f.name);
       return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `評価を依頼してから${i.mins}分経過 (目安は${i.eta}分)` : ""}</small></div>`;
     })
     .join("");
-  const done = (practiceIndex || [])
-    .map((r) => `<button class="card clickable ex-done" data-action="ex-open" data-path="${esc(r.path)}">
-      <div class="title">${esc(r.title || "")}</div>
-      <div class="meta">${esc(r.date || "")}・伝わりやすさ ${esc(String(r.score_first ?? "?"))} → ${esc(String(r.score_last ?? "?"))}(5点満点)</div></button>`)
-    .join("");
+  const doneList = practiceIndex || [];
+  const done = doneList.length
+    ? `<h3 class="ex-h">評価の結果</h3><div class="ex-rows">${doneList
+        .map((r) => `<button class="ex-row ex-done" data-action="ex-open" data-path="${esc(r.path)}">
+          <div class="ex-row-main"><span class="ex-row-t">${esc(r.title || "")}</span><span class="ex-row-d">${esc(r.date || "")}</span></div>
+          <span class="ex-score">${esc(String(r.score_first ?? "?"))} → ${esc(String(r.score_last ?? "?"))}点</span></button>`)
+        .join("")}</div>`
+    : "";
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
-  $("#ex-list").innerHTML =
-    today + open + pend + done ||
-    `<p class="hint">「説明の練習」を押すと、ここに練習が出ます。</p>`;
+  $("#ex-list").innerHTML = open + (pend ? `<h3 class="ex-h">評価を待っている練習</h3>${pend}` : "") + done;
 }
 
 function exPasteModal(id, text) {

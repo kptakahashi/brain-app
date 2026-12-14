@@ -711,7 +711,6 @@ body.rv-open { overflow: hidden; }
 .ex-raw summary { cursor: pointer; margin: 12px 0 6px; font-weight: 600; }
 #ex-record { width: 100%; }
 button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--paper-2); font: inherit; color: inherit; cursor: pointer; }
-.ex-today { border-left: 4px solid var(--accent, #6b5bd6); }
 .ex-note-row { margin: 0 0 10px; }
 /* ノートの表示: 語の途中で折り返さない(Chrome の auto-phrase。日本語の文節で折り返す) */
 .modal-body { word-break: auto-phrase; text-wrap: pretty; }
@@ -729,3 +728,31 @@ button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0
 .md-fig-wait, .md-fig-miss { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-3); padding: 14px; border: 1px dashed var(--border-strong); border-radius: 8px; }
 .md-fold { margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 .md-fold summary { cursor: pointer; font-weight: 700; color: var(--text-2, inherit); }
+/* 考える: 今日の1問を最上部に、練習中の題材は1行ずつの一覧にする (デザインレビュー①⑤) */
+.ex-today { padding: 18px 16px 8px; margin-bottom: 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.ex-today-h { margin: 0; font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+.ex-today-src { margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); }
+.ex-today-t { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.45; word-break: auto-phrase; }
+.ex-today-q { margin: 8px 0 16px; font-size: 14px; color: var(--text-2); }
+.ex-go { display: block; width: 100%; min-height: 52px; border-radius: 12px; font-size: 16px; }
+.ex-skip { display: block; width: 100%; min-height: 44px; margin-top: 4px; font-size: 14px; }
+.ex-train { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 16px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.ex-chev { margin-left: auto; font-size: 20px; color: var(--text-3); }
+.ex-howto { margin: 0 0 16px; padding: 0 4px; font-size: 13.5px; color: var(--text-2); }
+.ex-howto summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.ex-howto ol { margin: 0 0 8px; padding-left: 1.4em; line-height: 1.75; }
+.ex-h { margin: 24px 0 4px; font-size: 15px; font-weight: 700; }
+.ex-h-note { margin: 0 0 8px; font-size: 12.5px; color: var(--text-2); }
+.ex-rows { border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ex-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 80px; padding: 12px 8px 12px 16px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; }
+.ex-row:last-child { border-bottom: 0; }
+.ex-row-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.ex-row-t { font-size: 15px; font-weight: 600; line-height: 1.45; word-break: auto-phrase; }
+.ex-row-d { font-size: 12px; color: var(--text-3); }
+.ex-row-go { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--accent); background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.ex-menu { position: relative; flex: none; }
+.ex-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; font-size: 20px; color: var(--text-3); cursor: pointer; }
+.ex-menu summary::-webkit-details-marker { display: none; }
+.ex-menu[open] > button { position: absolute; right: 4px; top: 44px; z-index: 5; white-space: nowrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--err); font: inherit; font-size: 13.5px; box-shadow: var(--shadow); }
+.ex-done { cursor: pointer; }
+.ex-score { flex: none; padding-right: 8px; font-size: 14px; font-weight: 700; color: var(--accent); }
