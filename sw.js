@@ -6,14 +6,14 @@
  *  - HTMLはネット優先(3秒でタイムアウト→キャッシュ)。PCやGitHubに繋がる時は常に最新。
  *  - GitHub APIと音声Blobはキャッシュしない(アプリ側がIndexedDBで管理)。
  */
-const VERSION = "v48";
+const VERSION = "v49";
 const SHELL = "brain-shell-" + VERSION;
 const FILES = [
   "./",
   "./index.html",
-  "./style.css?v=36",
-  "./app.js?v=36",
-  "./gh.js?v=36",
+  "./style.css?v=37",
+  "./app.js?v=37",
+  "./gh.js?v=37",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
