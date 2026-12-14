@@ -2421,7 +2421,12 @@ new MutationObserver(() => {
 }).observe($("#modal"), { attributes: true, attributeFilter: ["hidden"] });
 /** ×や外側で閉じた時は、積んだ分を戻す */
 // ノート用の紙の見た目 (paper) は、ポップアップが閉じたら外す
-new MutationObserver(() => { if ($("#modal").hidden) $("#modal").classList.remove("paper"); }).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
+new MutationObserver(() => {
+  if (!$("#modal").hidden) return;
+  $("#modal").classList.remove("paper");
+  noteBack.length = 0; // 閉じたら、戻る先の記録も捨てる
+  curNote = null;
+}).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
 // ポップアップの中身を入れ替えたら、いちばん上から見せる。ノートの中のリンクで別のノートを開いたとき、前のノートで下までスクロールした位置が残らないように。
 // 図の読み込みやリンクの見た目の変更は中の要素の差し替えなので、ここでは数えない (subtree を見ない)
 new MutationObserver(() => { $("#modal-body").scrollTop = 0; }).observe(document.getElementById("modal-body"), { childList: true });
@@ -2884,13 +2889,27 @@ async function openWiki(name) {
     const [idx, al] = await Promise.all([loadNoteIndex(), loadNoteAliases()]);
     const path = (idx && idx[key]) || (al && al[key]);
     clearTimeout(t);
-    if (path) return openNote(path);
+    if (path) {
+      // ノートの中のリンクから開いたら、元のノートとその読んでいた位置を覚えておく
+      if (curNote && !$("#modal").hidden) noteBack.push({ path: curNote, top: $("#modal-body").scrollTop });
+      return openNote(path);
+    }
     if (!idx) return toast("ノートの一覧を読めませんでした。電波のある所でもう一度押してください。");
     toast(`「${key}」のノートは Vault にまだありません。`);
   } finally {
     clearTimeout(t);
     wikiBusy = false;
   }
+}
+// ノートの中のリンクでたどってきた順番。いちばん後ろが、ひとつ前に見ていたノート
+const noteBack = [];
+let curNote = null;
+async function noteGoBack() {
+  const prev = noteBack.pop();
+  if (!prev) return;
+  await openNote(prev.path);
+  // 中身を入れ替えるといちばん上に戻す処理が後から動くので、その後で読んでいた位置に戻す
+  setTimeout(() => { $("#modal-body").scrollTop = prev.top; }, 0);
 }
 async function openNote(path) {
   try {
@@ -2900,8 +2919,12 @@ async function openNote(path) {
     exNoteText[path] = f.text;
     $("#modal").classList.add("paper");
     $("#modal-title").textContent = path.split("/").pop().replace(/\.md$/, "");
+    curNote = path;
+    const prev = noteBack[noteBack.length - 1];
+    const back = prev ? `<button class="text-btn note-back" data-action="note-back">← 「${esc(prev.path.split("/").pop().replace(/\.md$/, ""))}」に戻る</button>` : "";
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     $("#modal-body").innerHTML =
+      back +
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
     fillNoteImages($("#modal-body"));
@@ -3285,6 +3308,7 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "open-note") openNote(el.dataset.path);
   else if (a === "open-wiki") openWiki(el.dataset.name);
+  else if (a === "note-back") noteGoBack();
   else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
   else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);
