@@ -853,5 +853,3 @@ button.small { min-height: 44px; }
 .modal-body ul ul { list-style: circle; }
 .modal-body ul ul ul { list-style: square; }
 .modal-body ul ul li, .modal-body ol ul li { font-size: 14.5px; }
-/* リンク先のノートから元のノートへ戻るボタン */
-.note-back { display: block; margin: 0 0 8px; padding: 0; text-align: left; color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
