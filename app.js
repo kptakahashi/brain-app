@@ -2429,12 +2429,24 @@ new MutationObserver(() => {
 }).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
 // ポップアップの中身を入れ替えたら、いちばん上から見せる。ノートの中のリンクで別のノートを開いたとき、前のノートで下までスクロールした位置が残らないように。
 // 図の読み込みやリンクの見た目の変更は中の要素の差し替えなので、ここでは数えない (subtree を見ない)
-new MutationObserver(() => { $("#modal-body").scrollTop = 0; }).observe(document.getElementById("modal-body"), { childList: true });
+// 位置はすぐと、次に画面を描く時の 2 回戻す。スマホの Safari などは、隠れている間や指で弾いた慣性で動いている間に戻しても効かないことがあるため
+function modalToTop() {
+  $("#modal-body").scrollTop = 0;
+  requestAnimationFrame(() => { $("#modal-body").scrollTop = 0; });
+}
+new MutationObserver(modalToTop).observe(document.getElementById("modal-body"), { childList: true });
+// 隠れていたポップアップを出したときも、いちばん上から見せる
+new MutationObserver(() => { if (!$("#modal").hidden) modalToTop(); }).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
 function closeModal() {
-  if (!$("#modal").hidden && history.state && history.state.modal) history.back();
+  // リンクでたどったノートの分も履歴に積んであるので、その分もまとめて戻す
+  const n = noteBack.length;
+  noteBack.length = 0;
+  if (!$("#modal").hidden && history.state && history.state.modal) history.go(-(n + 1));
   else $("#modal").hidden = true;
 }
 window.addEventListener("popstate", (e) => {
+  // リンクでたどったノートを見ているときの「戻る」は、ポップアップを閉じずに前のノートを開く
+  if (noteBack.length && !$("#modal").hidden) return void noteGoBack();
   const st = e.state;
   const wasModal = !$("#modal").hidden || !$("#rv").hidden;
   if (!$("#modal").hidden) $("#modal").hidden = true;
@@ -2890,9 +2902,14 @@ async function openWiki(name) {
     const path = (idx && idx[key]) || (al && al[key]);
     clearTimeout(t);
     if (path) {
-      // ノートの中のリンクから開いたら、元のノートとその読んでいた位置を覚えておく
-      if (curNote && !$("#modal").hidden) noteBack.push({ path: curNote, top: $("#modal-body").scrollTop });
-      return openNote(path);
+      // ノートの中のリンクから開いたら、元のノートとその読んでいた位置を覚え、履歴に1つ積む。
+      // スマホの「戻る」で前のノートに戻れるように (popstate で noteGoBack を呼ぶ)
+      const from = curNote && !$("#modal").hidden ? { path: curNote, top: $("#modal-body").scrollTop } : null;
+      if (await openNote(path) && from) {
+        noteBack.push(from);
+        history.pushState({ ...history.state, modal: true }, "");
+      }
+      return;
     }
     if (!idx) return toast("ノートの一覧を読めませんでした。電波のある所でもう一度押してください。");
     toast(`「${key}」のノートは Vault にまだありません。`);
@@ -2908,8 +2925,8 @@ async function noteGoBack() {
   const prev = noteBack.pop();
   if (!prev) return;
   await openNote(prev.path);
-  // 中身を入れ替えるといちばん上に戻す処理が後から動くので、その後で読んでいた位置に戻す
-  setTimeout(() => { $("#modal-body").scrollTop = prev.top; }, 0);
+  // 中身を入れ替えるといちばん上に戻す処理 (modalToTop) が次の描画で動くので、その後で読んでいた位置に戻す
+  requestAnimationFrame(() => requestAnimationFrame(() => { $("#modal-body").scrollTop = prev.top; }));
 }
 async function openNote(path) {
   try {
@@ -2920,16 +2937,14 @@ async function openNote(path) {
     $("#modal").classList.add("paper");
     $("#modal-title").textContent = path.split("/").pop().replace(/\.md$/, "");
     curNote = path;
-    const prev = noteBack[noteBack.length - 1];
-    const back = prev ? `<button class="text-btn note-back" data-action="note-back">← 「${esc(prev.path.split("/").pop().replace(/\.md$/, ""))}」に戻る</button>` : "";
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     $("#modal-body").innerHTML =
-      back +
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
     fillNoteImages($("#modal-body"));
     markWikiLinks($("#modal-body"));
     $("#modal").hidden = false;
+    return true;
   } catch (e) {
     toast(e.message);
   }
@@ -3308,7 +3323,6 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "open-note") openNote(el.dataset.path);
   else if (a === "open-wiki") openWiki(el.dataset.name);
-  else if (a === "note-back") noteGoBack();
   else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
   else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);
