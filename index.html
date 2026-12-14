@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 
@@ -105,11 +105,11 @@
     <div class="input-card">
       <textarea id="research-q" rows="3" placeholder="調べたい問いを書く (例: 習慣が身につくまで66日という説に学術的な根拠はあるか)"></textarea>
     </div>
-    <div class="btn-row wrap rs-modes">
-      <button class="primary" data-action="task-research" data-mode="quick">簡易版で今すぐ調べる (数分)</button>
-      <button class="ghost" data-action="task-research" data-mode="deep">標準版で今夜調べる (翌朝)</button>
+    <div class="rs-picks" role="group" aria-label="調べ方">
+      <button class="rs-pick" data-action="rs-pick" data-mode="quick" aria-pressed="true"><b>簡易版</b><span>数分で結果が出ます。読むのは数ページです。</span></button>
+      <button class="rs-pick" data-action="rs-pick" data-mode="deep" aria-pressed="false"><b>標準版</b><span>問いを確かめたあと、翌朝に結果が出ます。</span></button>
     </div>
-    <p class="hint">簡易版が読むのは数ページだけです。標準版は、PCが書き直した問いをあなたが確認すると、その夜に調べます。</p>
+    <button id="rs-go" class="primary rs-go" data-action="task-research" data-mode="quick">調べる</button>
 
     <h2>最近のリサーチ</h2>
     <div id="research-results"></div>
@@ -287,7 +287,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="gh.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

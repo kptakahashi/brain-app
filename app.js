@@ -633,35 +633,40 @@ function newsDetail(id) {
   const meta = [it.source, it.author, it.published].filter(Boolean).map(esc).join(" · ");
   const conf = { high: "確度 高", medium: "確度 中", low: "確度 低" }[it.confidence] || "";
   $("#modal-title").textContent = c.label;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
+  // 読む順番: 題 → 発信元 → いちばん大事な点 → 要約 → 関係する考え方 → (畳む) 原文の情報 (デザインレビュー③)
+  const orig = it.headline && it.title && it.headline !== it.title ? it.title : "";
+  const why =
+    (conf ? "<p><b>" + conf + "</b>" + (it.tier ? "・tier" + esc(String(it.tier)) : "") + "。" + esc(it.confidence_reason || "") + "</p>" : "") +
+    ((it.also_reported_by || []).length ? "<p>同じ件を報じた媒体: " + esc(it.also_reported_by.join("、")) + "</p>" : "");
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-12-14 に全件確認)
   $("#modal-body").innerHTML =
-    '<h3 class="np-head np-head-full" style="--np-c:' + c.color + '">' + esc(it.headline || it.title || "") + "</h3>" +
-    (it.headline && it.title && it.headline !== it.title ? '<div class="np-orig">' + esc(it.title) + "</div>" : "") +
-    '<div class="np-meta">' + meta + "</div>" +
-    (it.whats_new ? '<div class="news-new"><b>従来の見方との違い</b>' + esc(it.whats_new) + "</div>" : "") +
-    (it.summary || []).map((s) => '<div class="news-line">' + esc(s) + "</div>").join("") +
-    (it.so_what ? '<div class="news-sowhat">' + esc(it.so_what) + "</div>" : "") +
-    outlineHtml(it) +
-    (it.bridge ? '<div class="news-bridge">↔ ' + esc(it.bridge) + "</div>" : "") +
+    '<article class="nd">' +
+    '<h3 class="nd-title" style="--np-c:' + c.color + '">' + esc(it.headline || it.title || "") + "</h3>" +
+    '<div class="nd-meta">' + meta + (conf ? '<span class="nd-conf">' + conf + "</span>" : "") + "</div>" +
     (it.injection_alert
       ? '<div class="news-alert">⚠️ 記事にAIへの指示らしき文が埋め込まれていました: ' + esc(it.injection_alert) + "</div>"
       : "") +
-    '<div class="news-why">' +
-    (conf ? "<b>" + conf + "</b>" + (it.tier ? "・tier" + esc(String(it.tier)) : "") + " — " : "") +
-    esc(it.confidence_reason || "") +
-    ((it.also_reported_by || []).length
-      ? "<br>同じ件を報じた媒体: " + esc(it.also_reported_by.join("、"))
+    (it.so_what ? '<p class="nd-key">' + esc(it.so_what) + "</p>" : "") +
+    '<div class="nd-body">' + (it.summary || []).map((x) => "<p>" + esc(x) + "</p>").join("") + "</div>" +
+    (it.whats_new ? '<div class="nd-sub"><b>従来の見方との違い</b><p>' + esc(it.whats_new) + "</p></div>" : "") +
+    ((it.frames || []).length || it.bridge
+      ? '<div class="nd-frames">' + framesHtml(it.frames) + (it.bridge ? '<p class="nd-bridge">' + esc(it.bridge) + "</p>" : "") + "</div>"
       : "") +
+    (orig || why || (it.outline || []).length
+      ? '<details class="nd-more"><summary>原文の情報</summary>' +
+        (orig ? '<p class="nd-orig">原文の題: ' + esc(orig) + "</p>" : "") +
+        why +
+        outlineHtml(it) +
+        "</details>"
+      : "") +
+    '<div class="nd-actions">' +
+    '<button class="ghost" data-action="news-deep" data-id="' + esc(it.id || "") + '">リサーチする</button>' +
+    '<button class="primary" data-action="ex-start" data-k="news" data-id="' + esc(it.id || "") + '">説明の練習</button>' +
     "</div>" +
-    framesHtml(it.frames) +
-    '<div class="np-actions">' +
-    (safeUrl(url)
-      ? '<a class="news-open" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">元の記事を開く</a>'
-      : "") +
-    '<button data-action="news-deep" data-id="' + esc(it.id || "") + '">リサーチする</button>' +
-    '<button data-action="ex-start" data-k="news" data-id="' + esc(it.id || "") + '">説明の練習</button>' +
-    '<button class="warn" data-action="news-hide" data-id="' + esc(it.id || "") + '">関心がない</button>' +
-    "</div>";
+    '<div class="nd-links">' +
+    (safeUrl(url) ? '<a href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">元の記事を開く</a>' : "") +
+    '<button class="text-btn nd-hide" data-action="news-hide" data-id="' + esc(it.id || "") + '">関心がない</button>' +
+    "</div></article>";
   $("#modal").hidden = false;
 }
 
@@ -670,7 +675,7 @@ function outlineHtml(it) {
   const secs = Array.isArray(it.outline) ? it.outline.filter((s) => s && (s.heading || (s.points || []).length)) : [];
   if (!secs.length) return "";
   return (
-    '<details class="news-outline" open><summary>原文の構成</summary>' +
+    '<details class="news-outline"><summary>原文の構成</summary>' +
     secs
       .map(
         (s) =>
@@ -923,8 +928,7 @@ function drawBooks() {
   } else {
     const read = (id) => books.filter((b) => b.domain === id && isRead(b)).length;
     const readAll = books.filter(isRead).length + ownedOnly().length;
-    html = `<h2 class="kn-hero">本棚</h2>
-      <div class="btn-row"><button class="primary" data-action="book-rec">本を薦めてもらう</button></div>
+    html = `<div class="kn-hero-row"><h2 class="kn-hero">本棚</h2><button class="kn-rec" data-action="book-rec">本を薦めてもらう</button></div>
       ${recHtml()}
       ${
         books.length
@@ -983,22 +987,23 @@ function bookDetail(id) {
   const st = ((bookStatus || {})[b.id] || {}).status || "";
   const sub = b.ja_title && b.title && b.ja_title !== b.title ? b.title : "";
   $("#modal-title").textContent = "本棚";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
-  $("#modal-body").innerHTML = `<div class="kn-detail" style="--c:${esc(BOOK_COLORS[b.domain] || "#8a6a2f")}">
-    <h3 class="kn-d-title">${phrase(b.ja_title || b.title)}</h3>
-    ${sub ? `<div class="kn-d-sub">${esc(sub)}</div>` : ""}
-    <div class="kn-d-meta">${esc([b.author, b.year, b.ja_note].filter(Boolean).join(" · "))}</div>
-    <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}</span>
-    ${b.why ? `<div class="kn-block"><b>この本を選んだ理由</b>${esc(b.why)}</div>` : ""}
-    <div class="btn-row"><a class="ghost kn-buy" href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a>
-      <button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button>
-      <button class="ghost" data-action="ex-start" data-k="book" data-id="${esc(b.id)}">説明の練習</button></div>
+  // 読む順番: 書名 → 著者 → 読書の状況 → 選んだ理由 → 操作 → 根拠。書誌情報は畳む (デザインレビュー④)
+  const biblio = [sub, [b.year, b.ja_note].filter(Boolean).join(" · ")].filter(Boolean);
+  const tags = [b.kind && (BOOK_KIND[b.kind] || b.kind), b.level].filter(Boolean);
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase() (中で esc())・固定文字
+  $("#modal-body").innerHTML = `<div class="kn-detail bd" style="--c:${esc(BOOK_COLORS[b.domain] || "#8a6a2f")}">
+    <h3 class="kn-d-title bd-title">${phrase(b.ja_title || b.title)}</h3>
+    ${b.author ? `<div class="bd-author">${esc(b.author)}</div>` : ""}
+    <div class="bd-status" role="group" aria-label="読書の状況">${Object.entries(BOOK_STATUS)
+      .map(([k, v]) => `<button class="${st === k ? "active" : ""}" data-action="book-status" data-id="${esc(b.id)}" data-s="${k}">${v}</button>`)
+      .join("")}</div>
+    ${b.why ? `<section class="bd-why"><h4>この本を選んだ理由</h4><p>${esc(b.why)}</p></section>` : ""}
+    <div class="nd-actions"><button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button>
+      <button class="primary" data-action="ex-start" data-k="book" data-id="${esc(b.id)}">説明の練習</button></div>
+    <div class="nd-links"><a href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a></div>
     ${evidenceHtml(b.evidence, "選んだ根拠")}
     ${framesHtml(b.frames)}
-    <div class="kn-block"><b>読書の状況</b>
-      <div class="seg small kn-status">${Object.entries(BOOK_STATUS)
-        .map(([k, v]) => `<button class="${st === k ? "active" : ""}" data-action="book-status" data-id="${esc(b.id)}" data-s="${k}">${v}</button>`)
-        .join("")}</div></div>
+    ${biblio.length || tags.length ? `<details class="nd-more"><summary>書誌情報</summary>${biblio.map((x) => `<p>${esc(x)}</p>`).join("")}${tags.length ? `<p>${esc(tags.join("・"))}</p>` : ""}</details>` : ""}
   </div>`;
   $("#modal").hidden = false;
 }
@@ -1057,17 +1062,17 @@ function drawSignals() {
   const d = signalsData || { items: [] };
   const items = Array.isArray(d.items) ? d.items : [];
   const html = `<h2 class="kn-hero">${esc(SIG_LABEL)}<span class="kn-date">${esc(d.date || "")}</span></h2>
-    <p class="kn-lead">${esc(d.report || "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。")}</p>
+    <p class="kn-lead">${items.length ? `今回は${items.length}件の事例が見つかりました。` : "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。"}</p>
     ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています (目安は20分)。</div>' : ""}
     <div class="kn-books">${
       items
         .map((it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
-          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
-            it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
-          <span class="kn-book-title">${phrase(it.title)}</span>
+          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
+          <span class="kn-book-title sig-title">${phrase(it.title)}</span>
           ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`)
         .join("") || KN_EMPTY("まだ" + SIG_LABEL + "はありません", "毎週月曜の朝に届きます。")
     }</div>
+    ${d.report && items.length ? `<details class="nd-more"><summary>調査について</summary><p>${esc(d.report)}</p></details>` : ""}
     <div class="btn-row"><button class="ghost" data-action="sig-scan" ${signalsPending ? "disabled" : ""}>今すぐ探す</button></div>`;
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
   $("#know-signals").innerHTML = html;
@@ -1085,14 +1090,18 @@ function sigDetail(id) {
     <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
       it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
     <h3 class="kn-d-title">${phrase(it.title)}</h3>
-    <div class="kn-use"><div><small>本来の使い方</small>${esc(it.intended_use || "")}</div><div><small>実際の使われ方</small>${esc(it.observed_use || "")}</div></div>
-    ${it.why ? `<div class="kn-block"><b>そう使う理由 (仮説)</b>${esc(it.why)}</div>` : ""}
+    <section class="bd-why"><h4>実際の使われ方</h4><p>${esc(it.observed_use || "")}</p></section>
+    ${it.intended_use ? `<section class="bd-why"><h4>本来の使い方</h4><p>${esc(it.intended_use)}</p></section>` : ""}
+    ${it.why ? `<section class="bd-why"><h4>そう使う理由 (仮説)</h4><p>${esc(it.why)}</p></section>` : ""}
+    <section class="bd-why"><h4>どこまで確かめられているか</h4><p>${esc(
+      [it.stage && SIG_STAGE[it.stage], (it.evidence || []).length ? `出典${it.evidence.length}件` : "", it.anomaly && SIG_ANOMALY[it.anomaly]].filter(Boolean).join("・") || "情報がありません"
+    )}</p></section>
+    <div class="nd-actions"><button class="ghost" data-action="sig-deep" data-id="${esc(it.id)}">リサーチする</button>
+      <button class="primary" data-action="ex-start" data-k="signal" data-id="${esc(it.id)}">説明の練習</button></div>
+    <div class="nd-links"><button class="text-btn" data-action="sig-panel" data-id="${esc(it.id)}">ペルソナ評価を依頼する</button></div>
     ${evidenceHtml(it.evidence, "見つけた出典")}
     ${evidenceHtml(c.foresight, "将来予測をする人の見解")}
     ${framesHtml(c.frames)}
-    <div class="btn-row"><button class="primary" data-action="sig-deep" data-id="${esc(it.id)}">リサーチする</button>
-      <button class="ghost" data-action="sig-panel" data-id="${esc(it.id)}">ペルソナ評価を依頼</button>
-      <button class="ghost" data-action="ex-start" data-k="signal" data-id="${esc(it.id)}">説明の練習</button></div>
   </div>`;
   $("#modal").hidden = false;
 }
@@ -1576,19 +1585,30 @@ async function openResearch(path) {
   }
 }
 
+/** 調べ方 (簡易版 / 標準版) を選ぶ。次に開いたときも同じものを選んでおく (デザインレビュー⑨) */
+function setRsPick(mode) {
+  mode = mode === "deep" ? "deep" : "quick";
+  localStorage.setItem("rsPick", mode);
+  $$(".rs-pick").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  const go = $("#rs-go");
+  if (go) go.dataset.mode = mode;
+}
+document.addEventListener("DOMContentLoaded", () => setRsPick(localStorage.getItem("rsPick")));
+if (document.readyState !== "loading") setRsPick(localStorage.getItem("rsPick"));
+
 let rvDoc = null; // 全画面で開いているリサーチの依頼
 function showViewer(d, html) {
   rvDoc = d;
-  const r = d.result || {};
-  $("#rv-title").textContent = r.title || d.title || "リサーチ結果";
+  // 題は本文の最初に大きく出るので、上の帯は画面の名前だけにする (デザインレビュー②)
+  $("#rv-title").textContent = "調べた結果";
   const foot = $("#rv-foot");
   const q = rsQuestion(d);
   const quick = rsMode(d) === "quick" && q;
   foot.hidden = false;
   // eslint-disable-next-line no-unsanitized/property -- 差し込む値は esc() 済み
   foot.innerHTML =
-    (quick ? `<span class="rv-note">簡易版の結果です (読んだのは数ページだけ)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">標準版で今夜調べ直す</button>` : "") +
-    `<button class="ghost small" data-action="ex-start" data-k="research" data-id="${esc(d.id || "")}">説明の練習</button>`;
+    (quick ? `<button class="ghost" data-action="rs-deep" data-q="${esc(q)}">標準版で調べ直す</button>` : "") +
+    `<button class="primary" data-action="ex-start" data-k="research" data-id="${esc(d.id || "")}">説明の練習</button>`;
   const fr = $("#rv-frame");
   fr.onload = () => wireViewerFrame(fr);
   fr.srcdoc = html;
@@ -1603,6 +1623,7 @@ function showViewer(d, html) {
 function wireViewerFrame(fr) {
   const doc = fr.contentDocument;
   if (!doc) return;
+  answerFirst(doc);
   for (const a of doc.querySelectorAll("a[href]")) {
     if (!a.getAttribute("href").startsWith("#")) {
       a.target = "_blank";
@@ -1620,6 +1641,54 @@ function wireViewerFrame(fr) {
     const target = id ? doc.getElementById(id) || doc.getElementsByName(id)[0] : doc.body;
     if (target) target.scrollIntoView({ block: "start" });
   });
+}
+
+/** 調べた結果を「答えから」読める並びにする (デザインレビュー②)
+ *  - 題の右の「簡易版」の印は、題の上の小さな印にする
+ *  - 題のすぐ下の調査条件の囲み (blockquote) と「読んだページ」の節は、末尾の折りたたみ「調査方法と出典」に移す */
+function answerFirst(doc) {
+  const b = doc.body;
+  const h1 = b && b.querySelector("h1");
+  if (!h1 || b.dataset.af) return;
+  b.dataset.af = "1";
+  const st = doc.createElement("style");
+  st.textContent = `
+    body { padding-left: 20px !important; padding-right: 20px !important; }
+    h1 { font-size: 22px !important; line-height: 1.4 !important; margin: 6px 0 16px !important; }
+    .af-kicker { margin: 16px 0 0; font-size: 12px; font-weight: 700; color: #b45309; }
+    .af-kicker .badge { all: unset; }
+    h3 { font-size: 17px !important; margin: 28px 0 8px !important; }
+    h3 + p, h3 + ul { font-size: 16px; line-height: 1.7; }
+    p, li { line-height: 1.75; }
+    details.af-src { margin: 32px 0 24px; padding-top: 12px; border-top: 1px solid #e6e6ea; color: #6e7076; font-size: 13.5px; }
+    details.af-src summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+    details.af-src blockquote { margin: 8px 0; padding: 0; border: 0; background: none; font-size: 13.5px; }`;
+  doc.head.appendChild(st);
+  const badge = h1.querySelector(".badge");
+  if (badge) {
+    const k = doc.createElement("p");
+    k.className = "af-kicker";
+    k.appendChild(badge);
+    h1.before(k);
+  }
+  const det = doc.createElement("details");
+  det.className = "af-src";
+  const sum = doc.createElement("summary");
+  det.appendChild(sum);
+  let n = h1.nextElementSibling;
+  while (n && n.tagName === "BLOCKQUOTE") { const next = n.nextElementSibling; det.appendChild(n); n = next; }
+  let count = 0;
+  for (const h of [...b.querySelectorAll("h2, h3")]) {
+    if (!/読んだページ|出典|参考文献/.test(h.textContent)) continue;
+    const lv = h.tagName;
+    let x = h.nextElementSibling;
+    const move = [h];
+    while (x && !(/^H[1-3]$/.test(x.tagName) && x.tagName <= lv)) { move.push(x); x = x.nextElementSibling; }
+    for (const m of move) { count += m.querySelectorAll("li").length; det.appendChild(m); }
+  }
+  if (det.children.length <= 1) return;
+  sum.textContent = count ? `調査方法と出典 (${count}件)` : "調査方法と出典";
+  h1.parentElement.appendChild(det);
 }
 
 function closeViewer() {
@@ -2351,6 +2420,8 @@ new MutationObserver(() => {
   if (!$("#modal").hidden && !(history.state && history.state.modal)) history.pushState({ ...screenState(), modal: true }, "");
 }).observe($("#modal"), { attributes: true, attributeFilter: ["hidden"] });
 /** ×や外側で閉じた時は、積んだ分を戻す */
+// ノート用の紙の見た目 (paper) は、ポップアップが閉じたら外す
+new MutationObserver(() => { if ($("#modal").hidden) $("#modal").classList.remove("paper"); }).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
 function closeModal() {
   if (!$("#modal").hidden && history.state && history.state.modal) history.back();
   else $("#modal").hidden = true;
@@ -2594,8 +2665,7 @@ async function renderDrawer(opts = {}) {
           .join("")}</div>
       </div>`;
   } else {
-    html = `<p class="dr-kicker">FRAMEWORKS</p>
-      <h2 class="dr-hero">思考フレームの引き出し</h2>
+    html = `<h2 class="dr-hero">思考フレームの引き出し</h2>
       <div class="dr-cabinet">
         <div class="dr-grid">${drawerData
           .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.08).toFixed(2)}s" aria-label="${esc(x.name)}の引き出しを開ける">
@@ -2757,6 +2827,7 @@ async function openNote(path) {
     const f = await GH.getFile(path);
     if (!f) return toast("ノートが見つかりません。");
     exNoteText[path] = f.text;
+    $("#modal").classList.add("paper");
     $("#modal-title").textContent = path.split("/").pop().replace(/\.md$/, "");
     // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     $("#modal-body").innerHTML =
@@ -2922,6 +2993,7 @@ document.addEventListener("click", async (ev) => {
     });
   }
   else if (a === "news-detail") { newsDetail(el.dataset.id); }
+  else if (a === "rs-pick") setRsPick(el.dataset.mode);
   else if (a === "news-deep") {
     const it = newsItem(el.dataset.id);
     if (!it) return;

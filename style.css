@@ -756,3 +756,92 @@ button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0
 .ex-menu[open] > button { position: absolute; right: 4px; top: 44px; z-index: 5; white-space: nowrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--err); font: inherit; font-size: 13.5px; box-shadow: var(--shadow); }
 .ex-done { cursor: pointer; }
 .ex-score { flex: none; padding-right: 8px; font-size: 14px; font-weight: 700; color: var(--accent); }
+
+/* ================= デザインレビュー (2026-12-14) =================
+   ⑥ 操作の見た目は全画面で共通にし、読む部分の見た目 (紙・引き出し) はタブごとに残す */
+:root { --gap-1: 8px; --gap-2: 12px; --gap-3: 16px; --gap-4: 24px; --gap-5: 32px; --pad: 16px; --pad-read: 20px; }
+header { min-height: 52px; padding-top: 0; padding-bottom: 0; }
+nav#tabbar { min-height: calc(64px + env(safe-area-inset-bottom)); align-items: center; }
+button.primary, button.ghost { min-height: 48px; border-radius: 12px; }
+button.primary { background: var(--accent); box-shadow: none; }
+button.primary:active { background: var(--accent-strong); }
+button.ghost { box-shadow: none; }
+button.small { min-height: 44px; }
+#train-progress-bar, .grade-row .g-reveal { background: var(--accent); }
+.modal-box { border-radius: 24px 24px 0 0; }
+.text-btn { min-height: 44px; }
+
+/* 詳細画面の共通部品: 2つ並べる操作、リンクの行、畳む項目 */
+.nd-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2); margin: var(--gap-4) 0 var(--gap-1); }
+.nd-actions button { min-height: 48px; width: 100%; }
+.nd-links { display: flex; align-items: center; gap: var(--gap-3); flex-wrap: wrap; margin-bottom: var(--gap-4); font-size: 13.5px; }
+.nd-links a { color: var(--accent); font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.nd-links .nd-hide { margin-left: auto; color: var(--text-3); }
+.nd-more { margin: var(--gap-4) 0; padding-top: var(--gap-2); border-top: 1px solid var(--border); font-size: 13.5px; color: var(--text-2); }
+.nd-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.nd-more p { margin: 6px 0; line-height: 1.7; }
+
+/* ③ ニュースの詳細: 題 → 発信元 → いちばん大事な点 → 要約 → 関係する考え方 */
+.nd { padding: 4px 4px 0; }
+.modal-body .nd-title { margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 21px; font-weight: 800; line-height: 1.45; word-break: auto-phrase; }
+.nd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #736d64; }
+.nd-conf { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: 2px 8px; }
+.nd-key { margin: var(--gap-3) 0; font-size: 16px; font-weight: 500; line-height: 1.65; word-break: auto-phrase; }
+.nd-body p { margin: 0 0 10px; font-size: 15px; line-height: 1.8; }
+.nd-sub { margin-top: var(--gap-4); font-size: 14.5px; line-height: 1.75; }
+.nd-sub b { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+.nd-sub p { margin: 0; }
+.nd-frames { margin-top: var(--gap-4); padding: 16px; border-radius: 12px; background: var(--accent-soft); }
+.nd-frames .kn-frames { margin: 0; }
+.nd-bridge { margin: 10px 0 0; font-size: 14px; line-height: 1.7; }
+
+/* ④⑦ 本と特異点の詳細 */
+.modal-body .bd-title { font-size: 22px; line-height: 1.45; }
+.bd-author { margin-top: 6px; font-size: 13px; color: var(--ink-2, var(--text-2)); }
+.bd-status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: var(--gap-3) 0 var(--gap-1); }
+.bd-status button { min-height: 44px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.bd-status button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.bd-why { margin-top: var(--gap-4); }
+.modal-body .bd-why h4 { margin: 0 0 6px; font-size: 16px; font-weight: 700; color: var(--ink, var(--text)); }
+.bd-why p { margin: 0; font-size: 15px; line-height: 1.8; }
+.sig-title { font-size: 18px; line-height: 1.5; }
+
+/* ⑧ 引き出しのノートは、紙の見た目で読む */
+.modal.paper .modal-box { background: #fbf6ea; color: #30291f; }
+.modal.paper .modal-body h1 { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 22px; }
+.modal.paper .modal-body h2 { font-size: 17px; font-weight: 700; border-top-color: #e5dccb; margin-top: 28px; }
+.modal.paper .modal-body p, .modal.paper .modal-body li { font-size: 15.5px; line-height: 1.8; }
+.modal.paper .md-table th { background: #f3ead6; }
+.modal.paper .md-table th, .modal.paper .md-table td { border-color: #e5dccb; }
+.modal.paper .md-fold { border-top-color: #e5dccb; }
+@media (prefers-color-scheme: dark) {
+  .modal.paper .modal-box { background: #231d15; color: #f1e6cf; }
+  .modal.paper .md-table th { background: #2d251b; }
+  .modal.paper .md-table th, .modal.paper .md-table td, .modal.paper .modal-body h2, .modal.paper .md-fold { border-color: #3a3024; }
+}
+.dr-meta { font-size: 13px !important; color: #f1dfc0 !important; }
+
+/* ⑨ 調べ方を選んでから「調べる」 */
+.rs-picks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2); margin: var(--gap-2) 0; }
+.rs-pick { display: flex; flex-direction: column; gap: 4px; min-height: 88px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rs-pick b { font-size: 15px; }
+.rs-pick span { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.rs-pick[aria-pressed="true"] { background: #f0efff; border-color: var(--accent); }
+@media (prefers-color-scheme: dark) { .rs-pick[aria-pressed="true"] { background: var(--accent-soft); } }
+.rs-go { display: block; width: 100%; min-height: 52px; margin-bottom: var(--gap-5); font-size: 16px; }
+#research-q { min-height: 104px; font-size: 16px; }
+
+/* ⑩ ニュースの一覧と本棚 */
+.np { padding: 14px 2px; }
+.np-head { font-weight: 600; }
+.np-by { font-size: 13px; font-weight: 500; color: #736d64; }
+.np-flag { margin-left: 0; }
+.np-sec { border-bottom: 1px solid #e2d6c0; }
+.kn-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kn-rec { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--brass); background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.kn-shelf { min-height: 104px; background: #f8f1e2; box-shadow: none; }
+@media (prefers-color-scheme: dark) { .kn-shelf { background: var(--paper-2); } }
+.kn-shelf-name { font-size: 17px; }
+.kn-shelf-n { font-size: 13px; }
+.modal.paper .modal-head, .modal.paper .modal-header { background: transparent; border-bottom-color: #e5dccb; }
+.modal-body p, .modal-body li, .modal-body td { overflow-wrap: anywhere; } /* 長い URL で横にはみ出さない */
