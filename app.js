@@ -2727,7 +2727,7 @@ function mdInline(line) {
   return esc(jaParen(line))
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
     .replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, (_, a) => `<figure class="md-fig" data-img="${esc(a.trim())}"></figure>`)
-    .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<span class="wikilink">${esc(b || a)}</span>`)
+    .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<button class="wikilink" data-action="open-wiki" data-name="${a.split("#")[0].trim()}">${b || a}</button>`)
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -2735,8 +2735,11 @@ function mdInline(line) {
 function mdToHtml(md) {
   md = String(md || "").replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---\n?/, "");
   const lines = md.split("\n");
-  let html = "", list = "", inCode = false, inFold = false;
-  const endList = () => { if (list) { html += `</${list}>`; list = ""; } };
+  let html = "", inCode = false, inFold = false;
+  // 箇条書きは字下げの深さで入れ子にする。stack の各段は開いている <ul>/<ol> と、その字下げの幅
+  const stack = [];
+  const indentOf = (l) => l.match(/^[ \t]*/)[0].replace(/\t/g, "    ").length;
+  const endList = () => { while (stack.length) html += `</li></${stack.pop().tag}>`; };
   const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -2770,8 +2773,14 @@ function mdToHtml(md) {
     const ul = line.match(/^\s*[-*] (.*)$/), ol = line.match(/^\s*\d+[.)] (.*)$/);
     if (ul || ol) {
       const want = ul ? "ul" : "ol";
-      if (list !== want) { endList(); html += `<${want}>`; list = want; }
-      html += `<li>${mdInline((ul || ol)[1])}</li>`;
+      const ind = indentOf(line);
+      while (stack.length && stack[stack.length - 1].ind > ind) html += `</li></${stack.pop().tag}>`;
+      const top = stack[stack.length - 1];
+      if (top && top.ind === ind && top.tag !== want) { html += `</li></${stack.pop().tag}>`; }
+      const cur = stack[stack.length - 1];
+      if (cur && cur.ind >= ind) html += "</li><li>";
+      else { html += `<${want}><li>`; stack.push({ tag: want, ind }); }
+      html += mdInline((ul || ol)[1]);
       continue;
     }
     endList();
@@ -2821,6 +2830,25 @@ async function fillNoteImages(root) {
   }
 }
 
+/** [[名前]] のリンクを押したとき、Obsidian と同じく名前だけで Vault の中のノートを探して開く */
+let noteIndex = null; // ノートの名前 → リポジトリ内の場所
+async function openWiki(name) {
+  try {
+    if (!noteIndex) {
+      noteIndex = {};
+      for (const t of await GH.getTree()) {
+        if (t.type !== "blob" || !t.path.startsWith(P.vault + "/") || !t.path.endsWith(".md")) continue;
+        const k = jaParen(t.path.split("/").pop().replace(/\.md$/, "")); // リンクの文字と同じくかっこを半角にそろえる
+        noteIndex[k] = noteIndex[k] || t.path;
+      }
+    }
+  } catch {
+    noteIndex = null;
+  }
+  const path = noteIndex && noteIndex[name];
+  if (!path) return toast("このノートは Vault にまだありません。");
+  openNote(path);
+}
 async function openNote(path) {
   try {
     toast("読み込み中…", 1200);
@@ -3212,6 +3240,7 @@ document.addEventListener("click", async (ev) => {
   }
 
   else if (a === "open-note") openNote(el.dataset.path);
+  else if (a === "open-wiki") openWiki(el.dataset.name);
   else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
   else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);

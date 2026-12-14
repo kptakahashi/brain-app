@@ -845,3 +845,9 @@ button.small { min-height: 44px; }
 .kn-shelf-n { font-size: 13px; }
 .modal.paper .modal-head, .modal.paper .modal-header { background: transparent; border-bottom-color: #e5dccb; }
 .modal-body p, .modal-body li, .modal-body td { overflow-wrap: anywhere; } /* 長い URL で横にはみ出さない */
+button.wikilink { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* 入れ子の箇条書き: 2段目からは字下げし、点の形を変える */
+.modal-body ul ul, .modal-body ol ul, .modal-body ul ol { margin: 2px 0 4px; padding-left: 1.3em; }
+.modal-body ul ul { list-style: circle; }
+.modal-body ul ul ul { list-style: square; }
+.modal-body ul ul li, .modal-body ol ul li { font-size: 14.5px; }
