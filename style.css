@@ -713,3 +713,19 @@ body.rv-open { overflow: hidden; }
 button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--paper-2); font: inherit; color: inherit; cursor: pointer; }
 .ex-today { border-left: 4px solid var(--accent, #6b5bd6); }
 .ex-note-row { margin: 0 0 10px; }
+/* ノートの表示: 語の途中で折り返さない(Chrome の auto-phrase。日本語の文節で折り返す) */
+.modal-body { word-break: auto-phrase; text-wrap: pretty; }
+.modal-body p, .modal-body li { line-height: 1.85; }
+.modal-body h1 { font-size: 20px; line-height: 1.5; margin: 6px 0 12px; }
+.modal-body h2 { font-size: 16.5px; line-height: 1.5; margin: 26px 0 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.modal-body h3 { font-size: 15px; margin: 18px 0 6px; }
+.md-table { overflow-x: auto; margin: 10px 0 14px; -webkit-overflow-scrolling: touch; }
+.md-table table { border-collapse: collapse; font-size: 13.5px; line-height: 1.6; min-width: 100%; }
+.md-table th, .md-table td { border: 1px solid var(--border-strong); padding: 7px 9px; text-align: left; vertical-align: top; word-break: auto-phrase; min-width: 6em; }
+.md-table th { background: var(--surface-2, rgba(0,0,0,.04)); font-weight: 700; }
+.md-fig { margin: 12px 0 16px; }
+.md-fig img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: zoom-in; }
+.md-fig img.zoom { position: fixed; inset: 0; z-index: 200; width: 100vw; height: 100vh; object-fit: contain; border: 0; border-radius: 0; background: rgba(0,0,0,.92); cursor: zoom-out; }
+.md-fig-wait, .md-fig-miss { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-3); padding: 14px; border: 1px dashed var(--border-strong); border-radius: 8px; }
+.md-fold { margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.md-fold summary { cursor: pointer; font-weight: 700; color: var(--text-2, inherit); }
