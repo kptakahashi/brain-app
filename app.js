@@ -2633,35 +2633,106 @@ async function showFrameSlide(path) {
 }
 
 // ---------------------------------------------------------------- ノート表示
+/** ノート(Markdown)を画面用の HTML にする。
+ *  - 前書き(--- で囲んだ分類の情報)は出さない
+ *  - 表は表として、![[画像]] は図として出す(画像は fillNoteImages があとで読み込む)
+ *  - 「関連ノード」「関連」「イメージ化」の節は、本文の邪魔にならないよう畳んでおく */
+const MD_FOLD = /^(関連ノード|関連|イメージ化.*)$/;
+function mdInline(line) {
+  return esc(line)
+    .replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, (_, a) => `<figure class="md-fig" data-img="${esc(a.trim())}"></figure>`)
+    .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<span class="wikilink">${esc(b || a)}</span>`)
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
 function mdToHtml(md) {
-  let fm = "";
-  const m = md.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (m) {
-    fm = `<div class="fm">${esc(m[1]).replace(/\n/g, "<br>")}</div>`;
-    md = md.slice(m[0].length);
-  }
-  let html = fm, inList = false, inCode = false;
-  for (const line of md.split("\n")) {
-    if (line.startsWith("```")) { inCode = !inCode; html += inCode ? "<pre><code>" : "</code></pre>"; continue; }
+  md = String(md || "").replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---\n?/, "");
+  const lines = md.split("\n");
+  let html = "", list = "", inCode = false, inFold = false;
+  const endList = () => { if (list) { html += `</${list}>`; list = ""; } };
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) { endList(); inCode = !inCode; html += inCode ? "<pre><code>" : "</code></pre>"; continue; }
     if (inCode) { html += esc(line) + "\n"; continue; }
-    let l = esc(line)
-      .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<span class="wikilink">${esc(b || a)}</span>`)
-      .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/`([^`]+)`/g, "<code>$1</code>");
-    if (/^#{1,4} /.test(line)) {
-      const lv = line.match(/^#+/)[0].length;
-      html += `<h${lv}>${l.replace(/^#+\s*/, "")}</h${lv}>`;
-    } else if (/^\s*[-*] /.test(line)) {
-      if (!inList) { html += "<ul>"; inList = true; }
-      html += `<li>${l.replace(/^\s*[-*] /, "")}</li>`;
-    } else {
-      if (inList) { html += "</ul>"; inList = false; }
-      html += l ? `<p>${l}</p>` : "";
+    // 表: | で始まる行が続くところ。2行目の |---| は見出しの区切り
+    if (/^\s*\|/.test(line)) {
+      endList();
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+      i--;
+      const head = cells(rows[0]);
+      const body = rows.slice(/^[\s|:-]+$/.test(rows[1] || "") ? 2 : 1).map(cells);
+      html += `<div class="md-table"><table><thead><tr>${head.map((c) => `<th>${mdInline(c)}</th>`).join("")}</tr></thead><tbody>${body
+        .map((r) => `<tr>${r.map((c) => `<td>${mdInline(c)}</td>`).join("")}</tr>`)
+        .join("")}</tbody></table></div>`;
+      continue;
+    }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) {
+      endList();
+      const lv = h[1].length;
+      if (lv <= 2 && inFold) { html += "</details>"; inFold = false; }
+      if (lv === 2 && MD_FOLD.test(h[2].trim())) {
+        html += `<details class="md-fold"><summary>${mdInline(h[2])}</summary>`;
+        inFold = true;
+      } else html += `<h${lv}>${mdInline(h[2])}</h${lv}>`;
+      continue;
+    }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) { endList(); html += "<hr>"; continue; }
+    const ul = line.match(/^\s*[-*] (.*)$/), ol = line.match(/^\s*\d+[.)] (.*)$/);
+    if (ul || ol) {
+      const want = ul ? "ul" : "ol";
+      if (list !== want) { endList(); html += `<${want}>`; list = want; }
+      html += `<li>${mdInline((ul || ol)[1])}</li>`;
+      continue;
+    }
+    endList();
+    const l = mdInline(line.trim());
+    if (!l) continue;
+    html += /^<figure[^>]*><\/figure>$/.test(l) ? l : `<p>${l}</p>`;
+  }
+  endList();
+  if (inCode) html += "</code></pre>";
+  if (inFold) html += "</details>";
+  return html;
+}
+
+/** ![[画像]] の置き場に画像を読み込む。Obsidian と同じく、名前だけでリポジトリのどこにあっても探す */
+let imgIndex = null; // 画像の名前 → リポジトリ内の場所
+const imgCache = {}; // 場所 → 画面で使う URL
+async function fillNoteImages(root) {
+  const slots = [...root.querySelectorAll("figure[data-img]")];
+  if (!slots.length) return;
+  for (const f of slots) f.innerHTML = '<span class="md-fig-wait"><span class="spinner"></span>図を読み込んでいます</span>';
+  try {
+    if (!imgIndex) {
+      imgIndex = {};
+      for (const t of await GH.getTree())
+        if (t.type === "blob" && /\.(png|jpe?g|gif|webp|svg)$/i.test(t.path)) imgIndex[t.path.split("/").pop()] = imgIndex[t.path.split("/").pop()] || t.path;
+    }
+  } catch {
+    imgIndex = null;
+  }
+  for (const f of slots) {
+    const name = f.dataset.img.split("/").pop();
+    const path = imgIndex && imgIndex[name];
+    try {
+      if (!path) throw new Error("not found");
+      if (!imgCache[path]) imgCache[path] = URL.createObjectURL(await GH.getBlob(path));
+      if (!f.isConnected) return;
+      const img = new Image();
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = imgCache[path];
+      img.dataset.action = "md-zoom";
+      f.replaceChildren(img);
+    } catch {
+      f.textContent = "図を読み込めませんでした: " + name;
+      f.classList.add("md-fig-miss");
     }
   }
-  if (inList) html += "</ul>";
-  return html;
 }
 
 async function openNote(path) {
@@ -2675,6 +2746,7 @@ async function openNote(path) {
     $("#modal-body").innerHTML =
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
+    fillNoteImages($("#modal-body"));
     $("#modal").hidden = false;
   } catch (e) {
     toast(e.message);
@@ -3010,6 +3082,7 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "ex-start") exStart(el.dataset.k, el.dataset.id);
   else if (a === "ex-paste") exPasteModal(el.dataset.id, "");
+  else if (a === "md-zoom") el.classList.toggle("zoom");
   else if (a === "ex-next") { exTodayShift++; drawExplain(); }
   else if (a === "owned-detail") {
     const o = (bookOwned || []).find((x) => x.title === el.dataset.id);
