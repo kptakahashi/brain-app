@@ -2727,7 +2727,7 @@ function mdInline(line) {
   return esc(jaParen(line))
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
     .replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, (_, a) => `<figure class="md-fig" data-img="${esc(a.trim())}"></figure>`)
-    .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<button class="wikilink" data-action="open-wiki" data-name="${a.split("#")[0].trim()}">${b || a}</button>`)
+    .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<span class="wikilink" role="link" tabindex="0" data-action="open-wiki" data-name="${a.split("#")[0].trim()}">${b || a}</span>`)
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -2862,7 +2862,7 @@ function loadNoteAliases() {
 /** ノートが Vault にあるリンクだけを、押せるリンクの見た目 (.ok) にする。無い名前は普通の文字にする。
  *  一覧を読めなかったとき (電波が無いなど) は、どれが無いか分からないので、すべてリンクのまま残す */
 async function markWikiLinks(root) {
-  const links = [...root.querySelectorAll("button.wikilink")];
+  const links = [...root.querySelectorAll(".wikilink[data-action]")];
   if (!links.length) return;
   const [idx, al] = await Promise.all([loadNoteIndex(), loadNoteAliases()]);
   for (const b of links) {
