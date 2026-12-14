@@ -2422,6 +2422,9 @@ new MutationObserver(() => {
 /** ×や外側で閉じた時は、積んだ分を戻す */
 // ノート用の紙の見た目 (paper) は、ポップアップが閉じたら外す
 new MutationObserver(() => { if ($("#modal").hidden) $("#modal").classList.remove("paper"); }).observe(document.getElementById("modal"), { attributes: true, attributeFilter: ["hidden"] });
+// ポップアップの中身を入れ替えたら、いちばん上から見せる。ノートの中のリンクで別のノートを開いたとき、前のノートで下までスクロールした位置が残らないように。
+// 図の読み込みやリンクの見た目の変更は中の要素の差し替えなので、ここでは数えない (subtree を見ない)
+new MutationObserver(() => { $("#modal-body").scrollTop = 0; }).observe(document.getElementById("modal-body"), { childList: true });
 function closeModal() {
   if (!$("#modal").hidden && history.state && history.state.modal) history.back();
   else $("#modal").hidden = true;
