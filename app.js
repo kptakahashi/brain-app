@@ -1,7 +1,7 @@
 /* Brain — スマホ完結版 PWA
  *
  * サーバーなし。GitHubリポジトリを直接読み書きし、AIが要る処理は
- * 「依頼(タスク)」としてリポジトリに置く。Claude Codeのクラウドセッション
+ * 「依頼 (タスク)」としてリポジトリに置く。Claude Codeのクラウドセッション
  * (定期実行 or スマホから手動)がそれを処理してVaultに書き戻す。
  *
  * 鍛える・聴く は完全にローカルで動くため、電波がなくても使える。
@@ -34,7 +34,7 @@ const P = {
   practiceIndex: "brain/practice/index.json",
 };
 
-// ---------------------------------------------------------------- ローカル保存(IndexedDB)
+// ---------------------------------------------------------------- ローカル保存 (IndexedDB)
 const DB = (() => {
   let dbp = null;
   function open() {
@@ -106,7 +106,7 @@ let view = "news";
 let captureKind = "input";
 let learnStyle = "dialogue";
 let speed = parseFloat(localStorage.getItem("brain_speed") || "1.2");
-let cards = [];          // トレーナーカード(ローカルキャッシュ)
+let cards = [];          // トレーナーカード (ローカルキャッシュ)
 let playlist = [];
 let session = null;
 let pendingTaskCount = 0;
@@ -127,7 +127,7 @@ async function boot() {
   handleSharedIntake();
 }
 
-// ---------------------------------------------------------------- 共有で届いたもの(Kindle ハイライト)
+// ---------------------------------------------------------------- 共有で届いたもの (Kindle ハイライト)
 /** Service Worker が Cache に置いた共有データを取り出し、確認画面を出す */
 async function handleSharedIntake() {
   const u = new URL(location.href);
@@ -150,7 +150,7 @@ async function handleSharedIntake() {
   showKindleConfirm(data);
 }
 
-/** 共有テキスト/HTML から書名・著者・件数を推定して表示用にする(保存はワーカーが行う) */
+/** 共有テキスト/HTML から書名・著者・件数を推定して表示用にする (保存はワーカーが行う) */
 function guessBook(data) {
   const t = data.text || "";
   let book, author, count;
@@ -162,7 +162,7 @@ function guessBook(data) {
     author = au ? au[1].trim() : "";
     count = (t.match(/class="noteText"/g) || []).length || 1;
   } else if (/のハイライト\s*\|\s*位置/.test(t)) {
-    // ブラウザのノートブック(read.amazon.co.jp/notebook)をコピーしたもの。
+    // ブラウザのノートブック (read.amazon.co.jp/notebook)をコピーしたもの。
     // 「メモ付きのKindle本:」の次が書名、その次が著者。見出し「N 個のハイライト | M 個のメモ」が総数。
     const lines = t.split("\n").map((s) => s.trim());
     const i = lines.findIndex((s) => /Kindle本[:：]$/.test(s));
@@ -208,12 +208,12 @@ function showKindleConfirm(data) {
   const g = guessBook(data);
   const preview = (data.format === "html" ? data.text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") : data.text).slice(0, 240);
   $("#modal-title").textContent = "Kindleのハイライトを取り込む";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#modal-body").innerHTML = `
     <p class="hint">書名が違っていたら直してください。</p>
     <label class="fld"><span>書名</span><input id="kb-book" value="${esc(g.book)}" placeholder="書名"></label>
-    <label class="fld"><span>著者(任意)</span><input id="kb-author" value="${esc(g.author)}" placeholder="著者"></label>
-    <div class="meta">${data.format === "html" ? "ノートブック(HTML)" : "共有された文章"} ・ ${g.expected ? `ハイライト${g.count}件 / 全${g.expected}件` : `ハイライト約${g.count}件`} ・ ${data.text.length.toLocaleString()}文字</div>
+    <label class="fld"><span>著者 (任意)</span><input id="kb-author" value="${esc(g.author)}" placeholder="著者"></label>
+    <div class="meta">${data.format === "html" ? "ノートブック (HTML)" : "共有された文章"} ・ ${g.expected ? `ハイライト${g.count}件 / 全${g.expected}件` : `ハイライト約${g.count}件`} ・ ${data.text.length.toLocaleString()}文字</div>
     ${truncWarning(g)}
     <div class="card"><div class="meta">${esc(preview)}…</div></div>
     <div class="btn-row">
@@ -224,7 +224,7 @@ function showKindleConfirm(data) {
     ${data.format === "text" ? `<p class="hint">「端末にためる」は、同じ本のハイライトを何回かに分けて集め、後でまとめて送るときに使います。</p>` : ""}`;
   $("#modal").hidden = false;
   window._sharedKindle = data;
-  // 続きの貼り付けは見出しが無く書名が取れないので、ためている本の名前を入れておく(分割して足すとき用)
+  // 続きの貼り付けは見出しが無く書名が取れないので、ためている本の名前を入れておく (分割して足すとき用)
   if (!g.book)
     basketGet().then((b) => {
       const keys = Object.keys(b);
@@ -233,7 +233,7 @@ function showKindleConfirm(data) {
     });
 }
 
-/** キーボードの貼り付けを通さず、クリップボードの中身を直接読む(キーボード側の文字数上限を避ける) */
+/** キーボードの貼り付けを通さず、クリップボードの中身を直接読む (キーボード側の文字数上限を避ける) */
 async function readClipboardKindle() {
   let text;
   try {
@@ -245,7 +245,7 @@ async function readClipboardKindle() {
   showKindleConfirm({ format: "text", text, title: "", url: "", fileName: "", source: "clipboard" });
 }
 
-// ---- 読書バスケット（同じ本のハイライトを端末にためて一括依頼。電波不要）
+// ---- 読書バスケット (同じ本のハイライトを端末にためて一括依頼。電波不要)
 async function basketGet() { return (await DB.get("kindleBasket")) || {}; }
 async function basketAdd(book, author, text) {
   const b = await basketGet();
@@ -271,7 +271,7 @@ async function renderBasket() {
   const b = await basketGet();
   const books = Object.keys(b).filter((k) => b[k].items.length);
   if (!books.length) return (el.innerHTML = "");
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   el.innerHTML =
     `<h2>端末にためているKindleのハイライト</h2>` +
     books
@@ -348,8 +348,8 @@ async function updatePendingBadge() {
   }
 }
 
-// ---------------------------------------------------------------- 送信キュー(オフライン対応)
-/** 送信を試み、失敗したら必ず端末に退避する(データを絶対に失わない) */
+// ---------------------------------------------------------------- 送信キュー (オフライン対応)
+/** 送信を試み、失敗したら必ず端末に退避する (データを絶対に失わない) */
 async function queueOrRun(job) {
   try {
     await runJob(job);
@@ -363,7 +363,7 @@ async function queueOrRun(job) {
     toast(
       offline
         ? "電波がないため、端末に保存しました。電波が戻ったときに自動で送ります。"
-        : "送信できませんでした(" + e.message + ")。端末に保存したので、後で自動で送り直します。",
+        : "送信できませんでした (" + e.message + ")。端末に保存したので、後で自動で送り直します。",
       5000
     );
     return false;
@@ -400,12 +400,12 @@ async function flushQueue() {
   updatePendingBadge();
 }
 
-// ---------------------------------------------------------------- タスク(AI依頼)
+// ---------------------------------------------------------------- タスク (AI依頼)
 const WORKER_PROMPT = `brain/WORKER.md に従って、brain/tasks/pending/ の未処理の依頼をすべて処理してください。
 
 処理が終わったら、何をどこに保存したかを簡潔に報告してください。`;
 
-/** 溜まった依頼をClaude Codeで実行させる(指示文をコピーしてClaudeを開く) */
+/** 溜まった依頼をClaude Codeで実行させる (指示文をコピーしてClaudeを開く) */
 async function runWorker() {
   try {
     await navigator.clipboard.writeText(WORKER_PROMPT);
@@ -440,7 +440,7 @@ async function createTask(type, title, payload, opts = {}) {
 
 // ---------------------------------------------------------------- タブ
 // タブは 知る / 調べる / 引き出し / 考える の4つ。
-// 記す(引き出しに入れる)と聴く(音声)は引き出しの中の画面、鍛えるは考えるの中の画面。
+// 記す (引き出しに入れる)と聴く (音声)は引き出しの中の画面、鍛えるは考えるの中の画面。
 const VIEW_PARENT = { capture: "drawer", learn: "drawer", train: "think" };
 function switchView(v) {
   view = v;
@@ -493,10 +493,10 @@ function goResearch(question) {
 }
 
 
-// ---------------------------------------------------------------- 知る(ニュース)
+// ---------------------------------------------------------------- 知る (ニュース)
 let newsData = null;      // 表示中の日のデータ
 let newsDay = null;       // null=latest.json、"YYYY-MM-DD"=その日
-let newsDays = null;      // brain/news にある日付の一覧(降順)
+let newsDays = null;      // brain/news にある日付の一覧 (降順)
 
 const NEWS_SEEN_KEY = "brain.news.lastSeen";
 
@@ -552,17 +552,17 @@ async function renderNews() {
     .map((it, i) => [it, i])
     .sort((a, b) => (NEWS_ORDER[a[0].kind] ?? 9) - (NEWS_ORDER[b[0].kind] ?? 9) || a[1] - b[1])
     .map((x) => x[0]);
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   list.innerHTML = items.length
     ? newsListHtml(items)
     : '<div class="card"><div class="meta">この日の記事はありません。</div></div>';
 
-  // 取得レポート(取れなかったものを隠さない)
+  // 取得レポート (取れなかったものを隠さない)
   const fr = d.fetch_report || {};
   const warns = fr.warnings || [];
   const failed = fr.sources_failed || [];
   const nOk = (fr.sources_ok || []).length;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   report.innerHTML =
     warns.length || failed.length
       ? '<details class="np-report"><summary>記事の取得元' + (nOk + failed.length) + "か所のうち、" + failed.length +
@@ -575,7 +575,7 @@ async function renderNews() {
       : "";
 }
 
-/** 面(セクション)の定義。新聞の紙面にあたる */
+/** 面 (セクション)の定義。新聞の紙面にあたる */
 function newsSection(it) {
   if (it.kind === "foresight") return { key: "fore", label: "将来予測", color: "var(--violet)" };
   if (it.kind === "serendipity") return { key: "ser", label: "隣接分野", color: "var(--amber)" };
@@ -624,7 +624,7 @@ function newsRow(it) {
 
 const NEWS_ORDER = { foresight: -1, watch: 0, theme: 1, serendipity: 2 };
 
-/** 記事の全文をモーダルで開く(新聞の本記にあたる) */
+/** 記事の全文をモーダルで開く (新聞の本記にあたる) */
 function newsDetail(id) {
   const it = newsItem(id);
   if (!it) return;
@@ -633,7 +633,7 @@ function newsDetail(id) {
   const meta = [it.source, it.author, it.published].filter(Boolean).map(esc).join(" · ");
   const conf = { high: "確度 高", medium: "確度 中", low: "確度 低" }[it.confidence] || "";
   $("#modal-title").textContent = c.label;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#modal-body").innerHTML =
     '<h3 class="np-head np-head-full" style="--np-c:' + c.color + '">' + esc(it.headline || it.title || "") + "</h3>" +
     (it.headline && it.title && it.headline !== it.title ? '<div class="np-orig">' + esc(it.title) + "</div>" : "") +
@@ -665,7 +665,7 @@ function newsDetail(id) {
   $("#modal").hidden = false;
 }
 
-/** 原文の構成(節ごとの要点)。無い記事(古い日・本文を読めなかった記事)は何も出さない */
+/** 原文の構成 (節ごとの要点)。無い記事 (古い日・本文を読めなかった記事)は何も出さない */
 function outlineHtml(it) {
   const secs = Array.isArray(it.outline) ? it.outline.filter((s) => s && (s.heading || (s.points || []).length)) : [];
   if (!secs.length) return "";
@@ -732,7 +732,7 @@ async function newsOlder() {
 }
 
 
-// ---------------------------------------------------------------- 知るの面(ニュース/本/特異点)
+// ---------------------------------------------------------------- 知るの面 (ニュース/本/特異点)
 // タブを増やさず、知るの上の切り替えで移る。どれも「外から理解の材料を入れる」もの
 let knowSub = localStorage.getItem("brain.know.sub") || "news";
 if (!["news", "books", "signals"].includes(knowSub)) knowSub = "news";
@@ -755,12 +755,12 @@ async function renderKnow() {
 function safeUrl(u) {
   return /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
 }
-/** vault 相対パス(30_競争戦略/xxx.md)→ リポジトリのパス */
+/** vault 相対パス (30_競争戦略/xxx.md)→ リポジトリのパス */
 function vaultPath(f) {
   const s = String(f || "").replace(/^\/+/, "");
   return s.startsWith("vault/") ? s : P.vault + "/" + s;
 }
-/** つながるフレーム(vault のノート)を、開けるボタンの列にする */
+/** つながるフレーム (vault のノート)を、開けるボタンの列にする */
 function framesHtml(frames) {
   const list = (Array.isArray(frames) ? frames : []).filter(Boolean);
   if (!list.length) return "";
@@ -772,7 +772,7 @@ function framesHtml(frames) {
     "</div>"
   );
 }
-/** 根拠の並び(誰が・何を・どこで) */
+/** 根拠の並び (誰が・何を・どこで) */
 function evidenceHtml(list, title) {
   const ev = (Array.isArray(list) ? list : []).filter(Boolean);
   if (!ev.length) return "";
@@ -791,7 +791,7 @@ function evidenceHtml(list, title) {
     "</div>"
   );
 }
-/** 依頼の一覧から、ある種類の依頼を読む(新しい順。n件まで) */
+/** 依頼の一覧から、ある種類の依頼を読む (新しい順。n件まで) */
 async function readTasks(dir, type, n) {
   const files = (await GH.listDir(dir)).filter((f) => f.name.endsWith("_" + type + ".json"));
   files.sort((a, b) => (a.name < b.name ? 1 : -1));
@@ -828,7 +828,7 @@ async function loadBooks() {
   bookOwned = own.data && Array.isArray(own.data.books) ? own.data.books : [];
   await DB.set("bookOwned", bookOwned);
   bookshelf = shelf.data && typeof shelf.data === "object" ? shelf.data : { domains: [], books: [] };
-  // まだ送れていない変更(端末の送信待ち)は、その値を上に重ねる
+  // まだ送れていない変更 (端末の送信待ち)は、その値を上に重ねる
   const remote = st.data && typeof st.data === "object" && !Array.isArray(st.data) ? st.data : {};
   for (const j of (await DB.qAll()) || []) {
     if (j.kind !== "bookStatus") continue;
@@ -868,7 +868,7 @@ function bookCard(b) {
 
 function recHtml() {
   if (!bookRec) return "";
-  if (bookRec.pending) return '<div class="kn-note"><span class="spinner"></span>AIが今の関心に合う本を選んでいます(目安は10分)。</div>';
+  if (bookRec.pending) return '<div class="kn-note"><span class="spinner"></span>AIが今の関心に合う本を選んでいます (目安は10分)。</div>';
   const r = bookRec.last && bookRec.last.result;
   if (!r) return "";
   const picks = (Array.isArray(r.picks) ? r.picks : []).map((p) => ({ p, b: bookById(p.book_id) })).filter((x) => x.b);
@@ -1015,7 +1015,7 @@ async function setBookStatus(id, status) {
   await queueOrRun({ kind: "bookStatus", id, status: next, date: today() });
 }
 
-/** status.json は本ごとに書き足す(他の本の状態を消さない) */
+/** status.json は本ごとに書き足す (他の本の状態を消さない) */
 async function pushBookStatus(job) {
   await GH.updateJSON(P.bookStatus, {}, (d) => {
     const data = d && typeof d === "object" && !Array.isArray(d) ? d : {};
@@ -1058,7 +1058,7 @@ function drawSignals() {
   const items = Array.isArray(d.items) ? d.items : [];
   const html = `<h2 class="kn-hero">${esc(SIG_LABEL)}<span class="kn-date">${esc(d.date || "")}</span></h2>
     <p class="kn-lead">${esc(d.report || "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。")}</p>
-    ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています(目安は20分)。</div>' : ""}
+    ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています (目安は20分)。</div>' : ""}
     <div class="kn-books">${
       items
         .map((it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
@@ -1086,7 +1086,7 @@ function sigDetail(id) {
       it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
     <h3 class="kn-d-title">${phrase(it.title)}</h3>
     <div class="kn-use"><div><small>本来の使い方</small>${esc(it.intended_use || "")}</div><div><small>実際の使われ方</small>${esc(it.observed_use || "")}</div></div>
-    ${it.why ? `<div class="kn-block"><b>そう使う理由(仮説)</b>${esc(it.why)}</div>` : ""}
+    ${it.why ? `<div class="kn-block"><b>そう使う理由 (仮説)</b>${esc(it.why)}</div>` : ""}
     ${evidenceHtml(it.evidence, "見つけた出典")}
     ${evidenceHtml(c.foresight, "将来予測をする人の見解")}
     ${framesHtml(c.frames)}
@@ -1130,7 +1130,7 @@ function drawPanel() {
   const pend = panelPending
     .map((x) => {
       const i = taskInfo(x.f.name);
-      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `依頼から${i.mins}分経過(目安は${i.eta}分)` : ""}</small></div>`;
+      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `依頼から${i.mins}分経過 (目安は${i.eta}分)` : ""}</small></div>`;
     })
     .join("");
   const list = (panelIndex || [])
@@ -1166,12 +1166,12 @@ async function panelOpen(path) {
     <span class="kn-tags">${s.verdict ? `<i class="kn-v ${esc(s.verdict)}">${esc(PANEL_VERDICT[s.verdict] || s.verdict)}</i>` : ""}<i>${esc(r.date || "")}</i></span>
     <h3 class="kn-d-title">${phrase(r.subject)}</h3>
     ${r.description ? `<div class="kn-d-meta">${esc(r.description)}</div>` : ""}
-    <div class="kn-avg"><div><small>大衆型の平均(0〜3点)</small>${esc(s.mass_avg ?? "-")}</div><div><small>尖り型の平均(0〜3点)</small>${esc(s.edge_avg ?? "-")}</div></div>
+    <div class="kn-avg"><div><small>大衆型の平均 (0〜3点)</small>${esc(s.mass_avg ?? "-")}</div><div><small>尖り型の平均 (0〜3点)</small>${esc(s.edge_avg ?? "-")}</div></div>
     ${s.reason ? `<div class="kn-block"><b>判定の理由</b>${esc(s.reason)}</div>` : ""}
     ${s.who_spreads ? `<div class="kn-block"><b>広める人</b>${esc(s.who_spreads)}</div>` : ""}
     ${s.what_blocks ? `<div class="kn-block"><b>広まりを妨げる要因</b>${esc(s.what_blocks)}</div>` : ""}
     ${s.translation ? `<div class="kn-block kn-tr"><b>大衆型に届けるための伝え方</b>${esc(s.translation)}</div>` : ""}
-    ${Array.isArray(s.by_segment) && s.by_segment.length ? `<div class="kn-block"><b>層ごとの平均点(0〜3点)</b>${s.by_segment
+    ${Array.isArray(s.by_segment) && s.by_segment.length ? `<div class="kn-block"><b>層ごとの平均点 (0〜3点)</b>${s.by_segment
       .map((g) => `<div class="kn-seg"><span class="kn-seg-name">${esc(g.segment || "")}</span><span>大衆型 ${esc(g.mass ?? "-")}</span><span>尖り型 ${esc(g.edge ?? "-")}</span></div>`)
       .join("")}${Array.isArray(s.reach_segments) && s.reach_segments.length ? `<div class="kn-p-c">大衆型まで広がる層:${esc(s.reach_segments.join("、"))}</div>` : ""}</div>` : ""}
     <div class="kn-block"><b>ペルソナ${ps.length}人の回答</b>${ps
@@ -1198,7 +1198,7 @@ async function doCapture(withAI) {
   const text = $("#capture-text").value.trim();
   if (!text) return toast("記録する文章を入力してください。");
   if (captureKind === "kindle") {
-    // ブラウザの Kindle ノートブック(read.amazon.co.jp/notebook)やアプリの共有文を貼り付けた場合。
+    // ブラウザの Kindle ノートブック (read.amazon.co.jp/notebook)やアプリの共有文を貼り付けた場合。
     // 解析はワーカーに任せ、ここでは書名の確認だけ行う。
     showKindleConfirm({ format: "text", text, title: "", url: "", fileName: "", source: "paste" });
     return;
@@ -1245,14 +1245,14 @@ async function renderCapture() {
         </div></div>`
     )
     .join("");
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#capture-list").innerHTML = html || EMPTY("まだ記録はありません。");
   renderBasket();
 }
 
-// 依頼ファイル名(YYYY-MM-DD_HHMMSS_type.json)から経過分数と種類を取り出す
+// 依頼ファイル名 (YYYY-MM-DD_HHMMSS_type.json)から経過分数と種類を取り出す
 const TASK_LABEL = { ingest: "記録の整理", research: "リサーチ", connect: "ノート間の関係", lint: "ノートの点検", learn: "音声の作成", cards: "カードの作成", kindle: "ハイライトの取り込み", books: "本の推薦", signals: SIG_LABEL + "の探索", panel: "ペルソナ評価" };
-// 実測ベースの目安(分)。これを超えたら詰まっている可能性を伝える
+// 実測ベースの目安 (分)。これを超えたら詰まっている可能性を伝える
 const TASK_ETA = { ingest: 5, research: 15, connect: 10, lint: 8, learn: 12, cards: 8, kindle: 12, books: 10, signals: 20, panel: 10 };
 
 function taskInfo(name) {
@@ -1265,9 +1265,9 @@ function taskInfo(name) {
 }
 
 // ---------------------------------------------------------------- 探る
-// リサーチ依頼の状態(PCのランナーとの取り決め)
-//   簡易(quick): pending → running → done
-//   標準(deep):  pending → awaiting_confirm(PCが問いを整える) → approved(アプリで確認) → 02:00 に running → done
+// リサーチ依頼の状態 (PCのランナーとの取り決め)
+//   簡易 (quick): pending → running → done
+//   標準 (deep):  pending → awaiting_confirm(PCが問いを整える) → approved(アプリで確認) → 02:00 に running → done
 const RS_STATUS = {
   pending: "受付済み",
   awaiting_confirm: "確認待ち",
@@ -1280,7 +1280,7 @@ const RS_MODE = { quick: "簡易版", deep: "標準版" };
 const isResearchFile = (name) => /_research\.json$/.test(name);
 const taskCache = {}; // sha → 依頼JSON。同じ中身は取り直さない
 const rsByPath = {};  // 完了した依頼のパス → 依頼JSON(結果を開く時に使う)
-/** ファイル名の日時を数字だけにする(2026-12-13_091351 と 20261213-091351 の両方の書き方を同じ順に並べる) */
+/** ファイル名の日時を数字だけにする (2026-12-13_091351 と 20261213-091351 の両方の書き方を同じ順に並べる) */
 const nameKey = (name) => String(name || "").replace(/\D/g, "").slice(0, 14);
 const byNameDesc = (a, b) => (nameKey(a.name) < nameKey(b.name) ? 1 : nameKey(a.name) > nameKey(b.name) ? -1 : a.name < b.name ? 1 : -1);
 
@@ -1292,7 +1292,7 @@ async function readTask(f) {
   return d;
 }
 
-// 終わった依頼(done)は中身が変わらないので、一覧に要る項目だけを端末(IndexedDB)にも残し、ページ送りを軽くする
+// 終わった依頼 (done)は中身が変わらないので、一覧に要る項目だけを端末 (IndexedDB)にも残し、ページ送りを軽くする
 let doneCache = null; // パス → 依頼JSON(要る項目だけ)
 let doneCacheTimer = null;
 async function loadDoneCache() {
@@ -1320,7 +1320,7 @@ async function readDone(f) {
   return c[f.path];
 }
 
-/** 依頼の時刻("YYYY-MM-DD HH:MM")。終わった時刻があればそれ、なければ依頼した時刻 */
+/** 依頼の時刻 ("YYYY-MM-DD HH:MM")。終わった時刻があればそれ、なければ依頼した時刻 */
 function taskWhen(d, name) {
   const iso = (d && (d.completed_at || d.finished_at || d.done_at || d.updated_at || d.created)) || "";
   const t = iso ? new Date(iso) : null;
@@ -1339,11 +1339,11 @@ function rsMode(d) {
 const rsModeBadge = (mode) => (mode ? `<span class="badge rs-${mode}">${RS_MODE[mode]}</span>` : "");
 const rsQuestion = (d) => (d && d.payload && (d.payload.question || d.payload.sharpened_question)) || "";
 
-// ---- 依頼の状況(ヘッダーの表示と、押すと開く一覧)
+// ---- 依頼の状況 (ヘッダーの表示と、押すと開く一覧)
 // 一覧に出すのは今動いている依頼だけ。終わった依頼は出さない。エラーは1回だけ出し、見たら消す
 const ERR_SEEN_KEY = "brain.tasks.errSeen";
 let taskState = { list: [], errs: [], queue: 0, paths: new Set() };
-let doneFiles = [];      // brain/tasks/done の一覧(新しい順)
+let doneFiles = [];      // brain/tasks/done の一覧 (新しい順)
 let sheetErrs = null;    // 一覧を開いている間に出しているエラー
 const errSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(ERR_SEEN_KEY) || "[]")); } catch { return new Set(); } };
 function markErrSeen(paths) {
@@ -1404,7 +1404,7 @@ function taskRow({ f, d, st, done }) {
       <div><span class="badge amber">${RS_STATUS.awaiting_confirm}</span>${rsModeBadge(mode)}</div>
       <div class="rs-label">元の問い</div>
       <div class="rs-orig">${esc(p.question || title)}</div>
-      <div class="rs-label">PCが書き直した問い(編集できます)</div>
+      <div class="rs-label">PCが書き直した問い (編集できます)</div>
       <textarea class="rs-sq" rows="4">${esc(p.sharpened_question || p.question || "")}</textarea>
       <div class="actions">
         <button class="ok" data-action="rs-approve" data-path="${esc(f.path)}">この問いで今夜調べる</button>
@@ -1425,7 +1425,7 @@ function taskRow({ f, d, st, done }) {
   const note =
     st === "approved" ? "今夜2時から調べます。調べるのは1晩に1件です。"
     : st === "pending" && mode === "deep" ? "PCが問いを書き直しています。"
-    : i.mins != null ? `依頼から${i.mins}分経過(目安は${i.eta}分)` : "";
+    : i.mins != null ? `依頼から${i.mins}分経過 (目安は${i.eta}分)` : "";
   const q = st === "approved" ? p.sharpened_question || p.question : p.question;
   return `<div class="card">
     <div><span class="badge ${cls}">${spin}${esc(RS_STATUS[st] || st)}</span>${kind}${rsModeBadge(mode)}${esc(title)}</div>
@@ -1468,7 +1468,7 @@ async function openTaskSheet() {
   await loadTaskState();
 }
 
-// ---- 調べる(リサーチ)
+// ---- 調べる (リサーチ)
 const RS_SIZES = ["10", "20", "all"];
 let rsSize = RS_SIZES.includes(localStorage.getItem("brain.rs.size")) ? localStorage.getItem("brain.rs.size") : "10";
 let rsPage = 0;
@@ -1529,20 +1529,20 @@ async function renderVaultReviewLast() {
     if (!f) continue;
     const d = await readDone(f);
     const sp = d && d.status !== "error" && d.result && d.result.saved_path;
-    if (sp) out.push(`<button class="text-btn" data-action="open-note" data-path="${esc(sp)}">前回の${label}を読む(${esc(taskWhen(d, f.name).slice(0, 10))})</button>`);
+    if (sp) out.push(`<button class="text-btn" data-action="open-note" data-path="${esc(sp)}">前回の${label}を読む (${esc(taskWhen(d, f.name).slice(0, 10))})</button>`);
   }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
   $("#vault-review-last").innerHTML = out.join("");
 }
 
-/** Vaultのリサーチノート(開いたときだけ読む) */
+/** Vaultのリサーチノート (開いたときだけ読む) */
 async function renderResearchNotes() {
   let notes = [];
   try {
     notes = (await GH.listDir(P.research)).filter((f) => f.name.endsWith(".md"));
   } catch {}
   notes.sort((a, b) => (a.name < b.name ? 1 : -1));
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#research-notes").innerHTML =
     notes
       .slice(0, 10)
@@ -1587,7 +1587,7 @@ function showViewer(d, html) {
   foot.hidden = false;
   // eslint-disable-next-line no-unsanitized/property -- 差し込む値は esc() 済み
   foot.innerHTML =
-    (quick ? `<span class="rv-note">簡易版の結果です(読んだのは数ページだけ)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">標準版で今夜調べ直す</button>` : "") +
+    (quick ? `<span class="rv-note">簡易版の結果です (読んだのは数ページだけ)</span><button class="primary small" data-action="rs-deep" data-q="${esc(q)}">標準版で今夜調べ直す</button>` : "") +
     `<button class="ghost small" data-action="ex-start" data-k="research" data-id="${esc(d.id || "")}">説明の練習</button>`;
   const fr = $("#rv-frame");
   fr.onload = () => wireViewerFrame(fr);
@@ -1599,7 +1599,7 @@ function showViewer(d, html) {
 
 /** iframe の中のリンクを整える。
  *  - 外の出典は新しいタブで開く
- *  - 「#見出し」へのリンクはページ内で移動(srcdoc の中では素のままだとアプリ自体を読み込んでしまう) */
+ *  - 「#見出し」へのリンクはページ内で移動 (srcdoc の中では素のままだとアプリ自体を読み込んでしまう) */
 function wireViewerFrame(fr) {
   const doc = fr.contentDocument;
   if (!doc) return;
@@ -1643,7 +1643,7 @@ function requestResearch(question, mode) {
 // ---------------------------------------------------------------- 聴く
 async function renderLearn() {
   const keys = (await DB.audioKeys()) || [];
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#playlist").innerHTML =
     playlist
       .map((a) => {
@@ -1686,7 +1686,7 @@ async function loadNoteTree() {
   } catch {
     noteTree = (await DB.get("noteTree")) || [];
     if (!noteTree.length) {
-      // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+      // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
       box.innerHTML = EMPTY("ノートの一覧を取得できませんでした。電波がない可能性があります。");
       return;
     }
@@ -1697,7 +1697,7 @@ async function loadNoteTree() {
 function renderNoteList(filter) {
   const q = filter.trim().toLowerCase();
   const hits = (noteTree || []).filter((n) => !q || n.name.toLowerCase().includes(q) || n.dir.toLowerCase().includes(q));
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#note-list").innerHTML =
     hits
       .slice(0, 60)
@@ -1742,7 +1742,7 @@ async function play(file, title) {
   }
 }
 
-// ---------------------------------------------------------------- 鍛える(ローカル完結)
+// ---------------------------------------------------------------- 鍛える (ローカル完結)
 function dueCards() {
   const t = today();
   return cards.filter((c) => (c.srs?.due || t) <= t);
@@ -1754,17 +1754,17 @@ function renderTrainHome() {
   const mature = cards.filter((c) => (c.srs?.interval || 0) >= 21).length;
   const el = $("#train-stats");
   if (el) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     el.innerHTML = `
-      <div class="stat"><div class="num accent">${due}</div><div class="lbl">今日の出題(枚)</div></div>
-      <div class="stat"><div class="num">${mature}</div><div class="lbl">覚えた(枚)</div></div>
-      <div class="stat"><div class="num">${cards.length}</div><div class="lbl">全カード(枚)</div></div>`;
+      <div class="stat"><div class="num accent">${due}</div><div class="lbl">今日の出題 (枚)</div></div>
+      <div class="stat"><div class="num">${mature}</div><div class="lbl">覚えた (枚)</div></div>
+      <div class="stat"><div class="num">${cards.length}</div><div class="lbl">全カード (枚)</div></div>`;
   }
   const btn = $("#btn-train-start");
   if (btn) btn.disabled = cards.length === 0;
   const info = $("#train-info");
   if (info) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     info.innerHTML = cards.length
       ? ""
       : EMPTY("カードはまだありません。");
@@ -1885,11 +1885,11 @@ function renderQuiz() {
        ${c.use_when ? `<div class="a-use">使う場面: ${esc(c.use_when)}</div>` : ""}
        ${c.note ? `<span class="note-link" data-action="open-note" data-path="${esc(P.vault + "/" + c.note)}">元のノートを開く</span>` : ""}`
     : "";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#train-card").innerHTML = `<div class="q-type">${session.idx + 1} / ${session.cards.length} ・ ${MODE_LABEL[c.mode]}</div>${front}${back}`;
   $("#train-progress-bar").style.width = `${(session.idx / session.cards.length) * 100}%`;
   $("#train-count").textContent = `残り${session.cards.length - session.idx}枚`;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#train-actions").innerHTML = session.revealed
     ? `<button class="g-again" data-action="grade" data-g="again">もう一度<small>思い出せなかった</small></button>
        <button class="g-good" data-action="grade" data-g="good">思い出せた<small>数秒かかった</small></button>
@@ -1918,24 +1918,24 @@ function grade(g) {
 }
 
 async function finishTrain() {
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#train-card").innerHTML = `<div class="done-card"><div class="big">🎉</div>
     <div class="q-front">今日の練習が終わりました</div>
     <div class="q-sub">${session.answers.length}枚に回答 ・ 思い出せなかったのは${session.again}枚<br>結果を保存しています…</div></div>`;
   $("#train-actions").innerHTML = `<button class="g-reveal" data-action="train-quit">練習の画面に戻る</button>`;
   $("#train-progress-bar").style.width = "100%";
-  await DB.set("cards", cards);          // まず端末に確定保存(以後は絶対に失われない)
+  await DB.set("cards", cards);          // まず端末に確定保存 (以後は絶対に失われない)
   const answers = session.answers;
   const sent = await queueOrRun({ kind: "cardsSync", answers });
   const note = $("#train-card .q-sub");
   if (note) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     note.innerHTML = `${answers.length}枚に回答 ・ 思い出せなかったのは${session.again}枚<br>` +
       (sent ? "結果を保存しました。" : "結果は端末に保存しました。電波が戻ったときに自動で送ります。");
   }
 }
 
-/** GitHub上のcards.jsonへSRS結果を反映(競合に強いread-modify-write) */
+/** GitHub上のcards.jsonへSRS結果を反映 (競合に強いread-modify-write) */
 async function pushCards(answers) {
   await GH.updateJSON(P.cards, [], (data) => {
     const list = Array.isArray(data) ? data : [];
@@ -1959,19 +1959,19 @@ function quitTrain() {
   syncAll();
 }
 
-// ---------------------------------------------------------------- 対話(Claude Codeへ引き継ぎ)
+// ---------------------------------------------------------------- 対話 (Claude Codeへ引き継ぎ)
 const THINK_PROMPT = (topic) => `thinking-session スキルを使って、思考セッションを始めてください。
 
 スキルの「手順0: 文脈をロードする」を必ず実行してから最初の問いを出してください。具体的には:
 1. vault/メモ/00_索引/_AI_DIGEST.md(全ノートの地図)
-2. vault/メモ/_memory/ の全ファイル(過去に確立した原則)
-3. vault/メモ/05_セッション/ の直近3件(前回までの思考の続き)
+2. vault/メモ/_memory/ の全ファイル (過去に確立した原則)
+3. vault/メモ/05_セッション/ の直近3件 (前回までの思考の続き)
 これらを読まずに始めないでください。
 
 今日考えたいテーマ:
 ${topic}
 
-読み込みの報告は不要です。①観察した事象の解像度を上げる短い問い(3-6行)から始めてください。`;
+読み込みの報告は不要です。①観察した事象の解像度を上げる短い問い (3-6行)から始めてください。`;
 
 async function renderThink() {
   renderExplain();
@@ -1982,7 +1982,7 @@ async function renderThink() {
     if (months[0]) items = (await GH.listDir(months[0].path)).filter((f) => f.name.endsWith(".md"));
   } catch {}
   items.sort((a, b) => (a.name < b.name ? 1 : -1));
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
   $("#think-list").innerHTML =
     items
       .slice(0, 10)
@@ -1993,8 +1993,8 @@ async function renderThink() {
       .join("") || EMPTY("まだ思考セッションの記録はありません。");
 }
 
-// ---------------------------------------------------------------- 説明の練習(ChatGPT の音声会話で説明し、記録を Claude が評価する)
-// 1. 題材の「説明の練習」を押す → 指示文をコピーし、chatgpt.com/?q= で ChatGPT を開く(URL に入れるのは題材の要点と進め方だけ)
+// ---------------------------------------------------------------- 説明の練習 (ChatGPT の音声会話で説明し、記録を Claude が評価する)
+// 1. 題材の「説明の練習」を押す → 指示文をコピーし、chatgpt.com/?q= で ChatGPT を開く (URL に入れるのは題材の要点と進め方だけ)
 // 2. 音声で説明し、質問に答える → 最後に「記録」と送ると、ChatGPT が決まった形の記録を出す
 // 3. その記録を共有かコピーで Brain に渡す → 依頼 explain → Claude が brain/practice/ に評価を書く
 const EX_MARK = /【説明の練習の記録】/;
@@ -2002,8 +2002,8 @@ let explainOpen = null; // 始めたが、記録をまだ送っていない練�
 let practiceIndex = null;
 let practicePending = [];
 
-const exNoteText = {}; // 開いたノートの本文(path → 本文)
-/** ノートの本文から、要点として渡す部分を取り出す(前書き・関連の節・リンク記法を除く) */
+const exNoteText = {}; // 開いたノートの本文 (path → 本文)
+/** ノートの本文から、要点として渡す部分を取り出す (前書き・関連の節・リンク記法を除く) */
 function notePoints(text) {
   const body = String(text || "")
     .replace(/^---[\s\S]*?\n---\n/, "")
@@ -2042,7 +2042,7 @@ async function exMaterial(k, id) {
     if (!it) return null;
     return {
       kind: k, ref: id, title: it.title || "", source: SIG_LABEL,
-      points: [it.intended_use && "本来の使い方: " + it.intended_use, it.observed_use && "実際の使われ方: " + it.observed_use, it.why && "そう使う理由(仮説): " + it.why].filter(Boolean),
+      points: [it.intended_use && "本来の使い方: " + it.intended_use, it.observed_use && "実際の使われ方: " + it.observed_use, it.why && "そう使う理由 (仮説): " + it.why].filter(Boolean),
       hint: "なぜ人がこの使い方を始めたのかを、私の仮説として説明します。",
     };
   }
@@ -2077,7 +2077,7 @@ function explainPrompt(m, id) {
 
 題材: ${m.title}${m.source ? "(" + m.source + ")" : ""}
 練習ID: ${id}
-題材の要点(私の説明とのずれを確かめるためのものです。私には先に言わないでください):
+題材の要点 (私の説明とのずれを確かめるためのものです。私には先に言わないでください):
 ${pts || "- (要点なし)"}${m.book ? "\n- この本について、あなたが知っている内容も使ってください" : ""}${m.hint ? "\n- " + m.hint : ""}
 
 進め方:
@@ -2110,7 +2110,7 @@ async function exStart(k, id) {
   explainOpen.unshift({ id: pid, kind: m.kind, ref: m.ref, title: m.title, points: m.points, started: today() });
   explainOpen = explainOpen.slice(0, 20);
   await DB.set("explainOpen", explainOpen);
-  // 先にコピーする(ChatGPT が開くと、この画面からはコピーできなくなる)。URL で文が入らなかったときは貼り付けて送る
+  // 先にコピーする (ChatGPT が開くと、この画面からはコピーできなくなる)。URL で文が入らなかったときは貼り付けて送る
   let copied = true;
   try { await navigator.clipboard.writeText(text); } catch { copied = false; }
   window.open("https://chatgpt.com/?q=" + encodeURIComponent(text), "_blank", "noopener");
@@ -2161,7 +2161,7 @@ async function exBuildPool() {
   for (const o of bookOwned || []) pool.push({ k: "owned", id: o.title, title: "『" + o.title + "』", label: "手元にある本" });
   for (const d of drawerData || []) for (const b of d.boxes) for (const c of b.cards) pool.push({ k: "frame", id: c.word, title: c.word, label: "引き出しのカード" });
   for (const a of playlist || []) pool.push({ k: "audio", id: a.id, title: a.title.replace(/^音声解説[:：]\s*/, ""), label: "聴いた音声" });
-  // 種類ごとに分け、日ごとに種類を回す(本が数百冊あっても本ばかりにならないように)
+  // 種類ごとに分け、日ごとに種類を回す (本が数百冊あっても本ばかりにならないように)
   const done = new Set((practiceIndex || []).map((r) => r.title));
   const byKind = {};
   for (const x of pool) if (x.title && !done.has(x.title)) (byKind[x.label] = byKind[x.label] || []).push(x);
@@ -2193,7 +2193,7 @@ function drawExplain() {
   const pend = practicePending
     .map((x) => {
       const i = taskInfo(x.f.name);
-      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `評価を依頼してから${i.mins}分経過(目安は${i.eta}分)` : ""}</small></div>`;
+      return `<div class="kn-note"><span class="spinner"></span>${esc(x.title)}<small>${i.mins != null ? `評価を依頼してから${i.mins}分経過 (目安は${i.eta}分)` : ""}</small></div>`;
     })
     .join("");
   const done = (practiceIndex || [])
@@ -2262,7 +2262,7 @@ async function exOpen(path) {
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
   $("#modal-body").innerHTML = `<h3 class="ex-title">${esc(r.title || "")}</h3>
     <div class="meta">${esc(r.date || "")}</div>
-    <div class="kn-block"><b>伝わりやすさ(5点満点)</b>最初の説明 ${esc(String(r.score_first ?? "?"))}点 → 最後の説明 ${esc(String(r.score_last ?? "?"))}点<br>${esc(r.score_reason || "")}</div>
+    <div class="kn-block"><b>伝わりやすさ (5点満点)</b>最初の説明 ${esc(String(r.score_first ?? "?"))}点 → 最後の説明 ${esc(String(r.score_last ?? "?"))}点<br>${esc(r.score_reason || "")}</div>
     ${r.claim ? `<div class="kn-block"><b>あなたの主張を1文にすると</b>${esc(r.claim)}</div>` : ""}
     ${(r.gaps || []).length ? `<div class="kn-block"><b>まだ説明できていない点</b>${li(r.gaps)}</div>` : ""}
     ${r.next ? `<div class="kn-block"><b>次に練習すること</b>${esc(r.next)}</div>` : ""}
@@ -2273,14 +2273,14 @@ async function exOpen(path) {
     </details>`;
 }
 
-// ---------------------------------------------------------------- 引き出し(フレームを引き出し→箱→カードで見る)
+// ---------------------------------------------------------------- 引き出し (フレームを引き出し→箱→カードで見る)
 // データは _AI_DIGEST.md(大分類=引き出し、中分類=箱、メインのフレーム=カード)。パスはリポジトリの一覧で引く。
 // 図は vault/メモ/00_assets/concept/<名前>.svg(無ければ仮の記号)。開くたびに GitHub の最新を読み直す。
 const DRAWER_COLORS = { "問題解決": "#c8892f", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
 
-/** 語の途中で改行しないよう、文字の種類(カタカナ・漢字・英数)の続きを折り返さない塊(span.ph)にする。ひらがなや記号は前の塊につなげる */
+/** 語の途中で改行しないよう、文字の種類 (カタカナ・漢字・英数)の続きを折り返さない塊 (span.ph)にする。ひらがなや記号は前の塊につなげる */
 function phrase(text) {
   const kind = (ch) => (/\s/.test(ch) ? "sp" : /[゠-ヿ]/.test(ch) ? "kana" : /[一-鿿々]/.test(ch) ? "kanji" : /[0-9]/.test(ch) ? "num" : /[A-Za-z]/.test(ch) ? "latin" : "glue");
   const chunks = [];
@@ -2293,7 +2293,7 @@ function phrase(text) {
     else chunks.push(ch);
     lastKind = k;
   }
-  // 長いカタカナ語は、よく付く語尾の前でだけ折り返せるようにする(アイゼンハワー|マトリクス)
+  // 長いカタカナ語は、よく付く語尾の前でだけ折り返せるようにする (アイゼンハワー|マトリクス)
   const tail = /^(.{2,}?)(マトリクス|ツリー|プランニング|カーブ|モデル|プロセス|オプション|ライフサイクル|ポジショニング|マネジメント|パレット|コスト|マップ)$/;
   return chunks
     .flatMap((c) => (c.length > 7 && tail.test(c) ? c.match(tail).slice(1) : [c]))
@@ -2315,8 +2315,8 @@ function drawerGo(next) {
 }
 
 // ---------------------------------------------------------------- 端末の「戻る」
-// 画面(タブ・知る/調べるの面・本棚の棚・引き出しの位置)が変わるたびに履歴に積み、
-// 「戻る」でその1つ前の画面に戻す。開いている記事やノート(モーダル)は「戻る」で閉じる。
+// 画面 (タブ・知る/調べるの面・本棚の棚・引き出しの位置)が変わるたびに履歴に積み、
+// 「戻る」でその1つ前の画面に戻す。開いている記事やノート (モーダル)は「戻る」で閉じる。
 let navRestoring = false;
 function screenState() {
   return {
@@ -2335,7 +2335,7 @@ function navPush() {
   if (screenKey(history.state) === screenKey(st)) return;
   history.pushState(st, "");
 }
-/** モーダルを開いたら履歴に1つ積む(「戻る」で閉じられるように) */
+/** モーダルを開いたら履歴に1つ積む (「戻る」で閉じられるように) */
 new MutationObserver(() => {
   if (!$("#modal").hidden && !(history.state && history.state.modal)) history.pushState({ ...screenState(), modal: true }, "");
 }).observe($("#modal"), { attributes: true, attributeFilter: ["hidden"] });
@@ -2420,7 +2420,7 @@ async function loadDrawerData() {
   return data;
 }
 
-/** 図の仮置き(concept/<名前>.svg が無いとき)。名前から2軸・流れ・曲線・輪のどれかを当てる */
+/** 図の仮置き (concept/<名前>.svg が無いとき)。名前から2軸・流れ・曲線・輪のどれかを当てる */
 function frameGlyph(word) {
   const k = /マトリクス|4問|4タイプ|4類型|ポジショニング|セグメンテーション|分析|パレット|×/.test(word) ? "m"
     : /プロセス|ステップ|5問|順位|ピラミッド|運動|パターン|OARR|ツリー|階層/.test(word) ? "f"
@@ -2434,7 +2434,7 @@ function frameGlyph(word) {
   return `<svg class="dr-fig" viewBox="0 0 320 200" aria-hidden="true">${body}</svg>`;
 }
 
-/** vault の SVG を安全な要素だけに絞って取り込む(スクリプト・外部参照・style・イベント属性を捨てる) */
+/** vault の SVG を安全な要素だけに絞って取り込む (スクリプト・外部参照・style・イベント属性を捨てる) */
 const SVG_OK = new Set(["svg", "g", "path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text", "tspan", "marker", "defs", "title"]);
 function cleanSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
@@ -2458,7 +2458,7 @@ function cleanSvg(text) {
   return root;
 }
 
-/** 画面にある図の置き場(data-fig)へ、concept の SVG を差し込む。sha で端末に覚えておく */
+/** 画面にある図の置き場 (data-fig)へ、concept の SVG を差し込む。sha で端末に覚えておく */
 async function fillFigures(root) {
   for (const slot of root.querySelectorAll("[data-fig]")) {
     const path = slot.dataset.fig, sha = slot.dataset.sha;
@@ -2484,7 +2484,7 @@ function listenButton(c) {
   const icon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
   if (c.audio) return `<button class="dr-listen" data-action="dr-listen" data-word="${esc(c.word)}">${icon}音声解説を聞く${c.audio.min ? `(約${esc(c.audio.min)}分)` : ""}</button>`;
   if (!c.path) return "";
-  if ((frameAudioReq || {})[c.word]) return `<button class="dr-listen wait" data-action="dr-listen-wait"><span class="spinner"></span>音声解説を作成中(数分から20分ほど)</button>`;
+  if ((frameAudioReq || {})[c.word]) return `<button class="dr-listen wait" data-action="dr-listen-wait"><span class="spinner"></span>音声解説を作成中 (数分から20分ほど)</button>`;
   return `<button class="dr-listen" data-action="dr-listen-make" data-word="${esc(c.word)}">${icon}音声解説を依頼</button>`;
 }
 const findCard = (word) => {
@@ -2633,13 +2633,18 @@ async function showFrameSlide(path) {
 }
 
 // ---------------------------------------------------------------- ノート表示
-/** ノート(Markdown)を画面用の HTML にする。
- *  - 前書き(--- で囲んだ分類の情報)は出さない
- *  - 表は表として、![[画像]] は図として出す(画像は fillNoteImages があとで読み込む)
+/** ノート (Markdown)を画面用の HTML にする。
+ *  - 前書き (--- で囲んだ分類の情報)は出さない
+ *  - 表は表として、![[画像]] は図として出す (画像は fillNoteImages があとで読み込む)
  *  - 「関連ノード」「関連」「イメージ化」の節は、本文の邪魔にならないよう畳んでおく */
 const MD_FOLD = /^(関連ノード|関連|イメージ化.*)$/;
+/** かっこを半角にし、前の語と詰まるときは半角スペースを空ける(書き方の決まり。古いノートの全角かっこも表示ではそろえる) */
+function jaParen(t) {
+  return String(t).replace(/（/g, "(").replace(/）/g, ")").replace(/([\u3040-\u30ff\u3400-\u9fff\uff10-\uff5aA-Za-z0-9ー々」』%*])\(/g, "$1 (");
+}
 function mdInline(line) {
-  return esc(line)
+  return esc(jaParen(line))
+    .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
     .replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, (_, a) => `<figure class="md-fig" data-img="${esc(a.trim())}"></figure>`)
     .replace(/\[\[([^\]|]+)(\|([^\]]+))?\]\]/g, (_, a, __, b) => `<span class="wikilink">${esc(b || a)}</span>`)
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
@@ -2742,7 +2747,7 @@ async function openNote(path) {
     if (!f) return toast("ノートが見つかりません。");
     exNoteText[path] = f.text;
     $("#modal-title").textContent = path.split("/").pop().replace(/\.md$/, "");
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字(2026-10-30 に全件確認)
+    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
     $("#modal-body").innerHTML =
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
@@ -2953,7 +2958,7 @@ document.addEventListener("click", async (ev) => {
     const task = await createTask("books", "本のおすすめ" + (domain ? ": " + ((d && d.label) || domain) : ""), { mode: "recommend", domain, note: null }, { stay: true });
     if (!task) return;
     bookRec = { ...(bookRec || { last: null }), pending: true };
-    toast("本のおすすめを依頼しました。AIが選び終えると、この本棚に出ます(目安は10分)。", 5000);
+    toast("本のおすすめを依頼しました。AIが選び終えると、この本棚に出ます (目安は10分)。", 5000);
     if (view === "news" && knowSub === "books") drawBooks();
   }
   else if (a === "sig-detail") sigDetail(el.dataset.id);
@@ -2971,7 +2976,7 @@ document.addEventListener("click", async (ev) => {
     const task = await createTask("signals", SIG_LABEL + "を探す", {}, { stay: true });
     if (!task) return;
     signalsPending = true;
-    toast(SIG_LABEL + "を探す依頼を出しました(目安は20分)。", 5000);
+    toast(SIG_LABEL + "を探す依頼を出しました (目安は20分)。", 5000);
     if (view === "news" && knowSub === "signals") drawSignals();
   }
   else if (a === "panel-send") {
@@ -3151,7 +3156,7 @@ $("#explore-seg").addEventListener("click", (e) => {
 });
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 // ---------------------------------------------------------------- 横スワイプで面を切り替える
-// 知る(ニュース/本/特異点)・調べる(深掘り/パネル)で、左右に払うと隣の面へ移る
+// 知る (ニュース/本/特異点)・調べる (深掘り/パネル)で、左右に払うと隣の面へ移る
 const SWIPE_SUBS = {
   news: { order: ["news", "books", "signals"], cur: () => knowSub, go: (k) => { setKnowSub(k); renderKnow(); } },
   explore: { order: ["research", "panel"], cur: () => exploreSub, go: (k) => { setExploreSub(k); renderExploreAll(); } },
@@ -3246,7 +3251,7 @@ function toggleMic() {
 window.addEventListener("online", () => { setNet(true); syncAll(); });
 window.addEventListener("offline", () => setNet(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !session) syncAll(); });
-// 依頼が動いている間は、1分ごとに状況を読み直す(画面を見ているときだけ)
+// 依頼が動いている間は、1分ごとに状況を読み直す (画面を見ているときだけ)
 setInterval(() => {
   if (document.hidden || !GH.configured() || !taskState.list.length) return;
   if (view === "explore") refresh();
