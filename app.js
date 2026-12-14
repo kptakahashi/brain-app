@@ -2803,9 +2803,11 @@ async function fillNoteImages(root) {
   for (const f of slots) f.innerHTML = '<span class="md-fig-wait"><span class="spinner"></span>図を読み込んでいます</span>';
   try {
     if (!imgIndex) {
-      imgIndex = {};
+      // 読み終えてから入れる。途中の空の一覧を、別のノートの画像が使わないように
+      const idx = {};
       for (const t of await GH.getTree())
-        if (t.type === "blob" && /\.(png|jpe?g|gif|webp|svg)$/i.test(t.path)) imgIndex[t.path.split("/").pop()] = imgIndex[t.path.split("/").pop()] || t.path;
+        if (t.type === "blob" && /\.(png|jpe?g|gif|webp|svg)$/i.test(t.path)) idx[t.path.split("/").pop()] = idx[t.path.split("/").pop()] || t.path;
+      imgIndex = idx;
     }
   } catch {
     imgIndex = null;
@@ -2830,38 +2832,62 @@ async function fillNoteImages(root) {
   }
 }
 
-/** [[名前]] のリンクを押したとき、Obsidian と同じく名前だけで Vault の中のノートを探して開く */
-let noteIndex = null; // ノートの名前 → リポジトリ内の場所
-let noteAliases = null; // ノートの別名 → リポジトリ内の場所
-async function openWiki(name) {
-  try {
-    if (!noteIndex) {
-      noteIndex = {};
-      for (const t of await GH.getTree()) {
-        if (t.type !== "blob" || !t.path.startsWith(P.vault + "/") || !t.path.endsWith(".md")) continue;
-        const k = jaParen(t.path.split("/").pop().replace(/\.md$/, "")); // リンクの文字と同じくかっこを半角にそろえる
-        noteIndex[k] = noteIndex[k] || t.path;
-      }
+/** [[名前]] のリンクを押したとき、Obsidian と同じく名前だけで Vault の中のノートを探して開く
+ *  - 一覧は読み終わるまで Promise を共有する。読んでいる途中に押しても、空の一覧で探さない
+ *  - [[リサーチ/名前]] のようにフォルダが付いていても、最後の名前で探す */
+let noteIndexP = null; // Promise<ノートの名前 → リポジトリ内の場所>
+let noteAliasesP = null; // Promise<ノートの別名 → リポジトリ内の場所>
+function loadNoteIndex() {
+  noteIndexP = noteIndexP || GH.getTree().then((tree) => {
+    const idx = {};
+    for (const t of tree) {
+      if (t.type !== "blob" || !t.path.startsWith(P.vault + "/") || !t.path.endsWith(".md")) continue;
+      const k = jaParen(t.path.split("/").pop().replace(/\.md$/, "")); // リンクの文字と同じくかっこを半角にそろえる
+      idx[k] = idx[k] || t.path;
     }
-  } catch {
-    noteIndex = null;
-  }
-  let path = noteIndex && noteIndex[name];
+    return idx;
+  });
+  return noteIndexP.catch(() => { noteIndexP = null; return null; });
+}
+function loadNoteAliases() {
   // ファイル名に無い名前は、frontmatter の aliases から作った対応表で探す (Thinking の brain/vault_build.py が作る)
-  if (!path) {
-    try {
-      if (!noteAliases) {
-        noteAliases = {};
-        const { data } = await GH.getJSON(P.vault + "/00_索引/_aliases.json", {});
-        for (const [k, v] of Object.entries(data || {})) noteAliases[jaParen(k)] = P.vault + "/" + v;
-      }
-    } catch {
-      noteAliases = null;
-    }
-    path = noteAliases && noteAliases[name];
+  noteAliasesP = noteAliasesP || GH.getJSON(P.vault + "/00_索引/_aliases.json", null).then(({ data }) => {
+    if (!data) throw new Error("no aliases");
+    const al = {};
+    for (const [k, v] of Object.entries(data)) al[jaParen(k)] = P.vault + "/" + v;
+    return al;
+  });
+  return noteAliasesP.catch(() => { noteAliasesP = null; return null; });
+}
+/** ノートが Vault にあるリンクだけを、押せるリンクの見た目 (.ok) にする。無い名前は普通の文字にする。
+ *  一覧を読めなかったとき (電波が無いなど) は、どれが無いか分からないので、すべてリンクのまま残す */
+async function markWikiLinks(root) {
+  const links = [...root.querySelectorAll("button.wikilink")];
+  if (!links.length) return;
+  const [idx, al] = await Promise.all([loadNoteIndex(), loadNoteAliases()]);
+  for (const b of links) {
+    const key = b.dataset.name.split("/").pop().trim();
+    if (!idx || idx[key] || (al && al[key])) b.classList.add("ok");
+    else b.replaceWith(document.createTextNode(b.textContent));
   }
-  if (!path) return toast("このノートは Vault にまだありません。");
-  openNote(path);
+}
+let wikiBusy = false;
+async function openWiki(name) {
+  if (wikiBusy) return; // 探している途中にもう一度押されたら、何もしない
+  wikiBusy = true;
+  const t = setTimeout(() => toast("ノートを探しています…", 1500), 300);
+  try {
+    const key = name.split("/").pop().trim();
+    const [idx, al] = await Promise.all([loadNoteIndex(), loadNoteAliases()]);
+    const path = (idx && idx[key]) || (al && al[key]);
+    clearTimeout(t);
+    if (path) return openNote(path);
+    if (!idx) return toast("ノートの一覧を読めませんでした。電波のある所でもう一度押してください。");
+    toast(`「${key}」のノートは Vault にまだありません。`);
+  } finally {
+    clearTimeout(t);
+    wikiBusy = false;
+  }
 }
 async function openNote(path) {
   try {
@@ -2876,6 +2902,7 @@ async function openNote(path) {
       `<div class="btn-row ex-note-row"><button class="ghost small" data-action="ex-start" data-k="note" data-id="${esc(path)}">このノートで説明の練習</button></div>` +
       mdToHtml(f.text);
     fillNoteImages($("#modal-body"));
+    markWikiLinks($("#modal-body"));
     $("#modal").hidden = false;
   } catch (e) {
     toast(e.message);
