@@ -853,3 +853,9 @@ button.small { min-height: 44px; }
 .modal-body ul ul { list-style: circle; }
 .modal-body ul ul ul { list-style: square; }
 .modal-body ul ul li, .modal-body ol ul li { font-size: 14.5px; }
+/* 画面全体で、日本語を語の途中で折り返さない。
+   auto-phrase は Chrome の機能で、日本語 (lang="ja") を文節の切れ目でだけ折り返す。対応しないブラウザでは今までどおりの折り返しになる。
+   1 文節が行より長いとき (長い URL など) だけは、はみ出さないように語の途中でも折り返す (overflow-wrap)。
+   text-wrap: pretty は、段落の最後の行に 1〜2 文字だけ残るのを避ける */
+body { word-break: auto-phrase; overflow-wrap: break-word; }
+p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
