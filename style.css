@@ -307,6 +307,9 @@ nav#tabbar button.active { color: var(--accent); }
 .modal-body h1, .modal-body h2, .modal-body h3, .modal-body h4 { margin: 16px 0 6px; font-size: 15px; color: var(--text); letter-spacing: 0; }
 .modal-body h1 { font-size: 17px; }
 .modal-body ul { padding-left: 20px; margin: 6px 0; }
+/* 番号付きの箇条書きも見出しの左端より内側に置く。番号が 2 桁になっても収まる幅にする */
+.modal-body ol { padding-left: 1.7em; margin: 6px 0; }
+.modal-body ol ol { margin: 2px 0 4px; padding-left: 1.6em; }
 .modal-body p { margin: 5px 0; }
 .modal-body code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-size: 12.5px; }
 .modal-body pre { background: var(--surface-2); padding: 10px; border-radius: 10px; overflow-x: auto; margin: 8px 0; }
