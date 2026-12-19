@@ -2450,6 +2450,42 @@ async function exOpen(path) {
 // ---------------------------------------------------------------- 引き出し (フレームを引き出し→箱→カードで見る)
 // データは _AI_DIGEST.md(大分類=引き出し、中分類=箱、メインのフレーム=カード)。パスはリポジトリの一覧で引く。
 // 図は vault/メモ/00_assets/concept/<名前>.svg(無ければ仮の記号)。開くたびに GitHub の最新を読み直す。
+/** 一覧の前板に添える英語の副題。無い引き出しは副題を出さない */
+const DRAWER_EN = { "問題解決": "Problem Solving", "認知・意思決定": "Cognition &amp; Decision", "競争戦略": "Competitive Strategy", "組織": "Organization", "リーダーシップ": "Leadership", "コミュニケーション": "Communication" };
+/** 引き出しの前板の中身: 真鍮の名札枠 (分野名と英語の副題) */
+function plateInner(x) {
+  const en = DRAWER_EN[x.name];
+  const n = x.name.length >= 9 ? " longer" : x.name.length >= 7 ? " long" : "";
+  return `<span class="dr-can"><i class="dr-screw"></i><i class="dr-screw"></i><i class="dr-screw"></i><i class="dr-screw"></i><span class="dr-face"><span class="dr-panel">
+      <span class="dr-band"><span class="dr-name${n}">${esc(x.name)}</span></span>
+      ${en ? `<span class="dr-en">${en}</span>` : ""}
+    </span></span></span>`;
+}
+
+/** 引き出しを手前に引き、中を画面いっぱいに広げる。広げた幕を返し、次の画面を描いたあとに消す */
+async function pullDrawer(btn) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  $("#drawer-root").classList.add("pulling");
+  btn.classList.add("pulled");
+  await wait(380);
+  const r = btn.getBoundingClientRect();
+  const z = document.createElement("div");
+  z.className = "dr-zoom";
+  z.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--c:${btn.style.getPropertyValue("--c")}`;
+  document.body.append(z);
+  z.getBoundingClientRect();
+  z.classList.add("go");
+  await wait(420);
+  return z;
+}
+function endPull(z) {
+  $("#drawer-root").classList.remove("pulling");
+  if (!z) return;
+  z.classList.add("out");
+  setTimeout(() => z.remove(), 400);
+}
+
 const DRAWER_COLORS = { "問題解決": "#c8892f", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
@@ -2765,10 +2801,7 @@ async function renderDrawer(opts = {}) {
   } else if (D) {
     html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しの一覧に戻る</button>
       <div class="dr-tray" style="--c:${esc(D.color)}">
-        <div class="dr-tray-front">
-          <span class="dr-holder"><span class="dr-label"><small>No.${drawerData.indexOf(D) + 1}</small>${esc(D.name)}</span></span>
-          <span class="dr-pull"></span>
-        </div>
+        <div class="dr-plate dr-front">${plateInner(D)}</div>
         <p class="dr-desc">${esc(D.desc)}</p>
         <div class="dr-inside">${D.boxes
           .map((x) => `<section class="dr-sec"><h3 class="dr-sec-h">${phrase(x.name)}<small>${x.cards.length}</small></h3>
@@ -2779,21 +2812,19 @@ async function renderDrawer(opts = {}) {
           .join("")}</div>
       </div>`;
   } else {
-    html = `<h2 class="dr-hero">思考フレームの引き出し</h2>
+    html = `<div class="dr-mast"><span class="dr-mast-en">Cabinet of Frameworks</span><h2 class="dr-hero">思考の引き出し</h2></div>
       <div class="dr-cabinet">
         <div class="dr-grid">${drawerData
-          .map((x, i) => `<button class="dr-drawer" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.08).toFixed(2)}s" aria-label="${esc(x.name)}の引き出しを開ける">
-            <span class="dr-holder"><span class="dr-label"><small>No.${i + 1}</small>${esc(x.name)}</span></span>
-            <span class="dr-pull"></span>
-            <span class="dr-meta">${x.boxes.reduce((s, y) => s + y.cards.length, 0)}枚</span></button>`)
+          .map((x, i) => `<button class="dr-plate" data-action="dr-open" data-name="${esc(x.name)}" style="--c:${esc(x.color)};animation-delay:${(i * 0.06).toFixed(2)}s" aria-label="${esc(x.name)}の引き出しを開ける">
+            ${plateInner(x)}</button>`)
           .join("")}</div>
-        <div class="dr-legs" aria-hidden="true"><i></i><i></i></div>
       </div>
       <div class="dr-tools">
         <button class="dr-tool" data-action="goto" data-view="capture"><span>＋</span>追加する</button>
         <button class="dr-tool" data-action="goto" data-view="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>音声で聴く</button>
       </div>`;
   }
+  root.classList.toggle("is-home", !D && drawerData.length > 0);
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>`;
   root.scrollTop = 0;
@@ -3422,7 +3453,10 @@ document.addEventListener("click", async (ev) => {
 
   else if (a === "open-note") openNote(el.dataset.path);
   else if (a === "open-wiki") openWiki(el.dataset.name);
-  else if (a === "dr-open") drawerGo({ d: el.dataset.name, b: null, c: null });
+  else if (a === "dr-open") {
+    if ($("#drawer-root").classList.contains("pulling")) return;
+    pullDrawer(el).then((z) => { drawerGo({ d: el.dataset.name, b: null, c: null }); endPull(z); });
+  }
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
   else if (a === "dr-listen-make") requestFrameAudio(el.dataset.word);
   else if (a === "dr-listen-wait") toast("音声解説を作成中です。完成すると、このボタンが「音声解説を聞く」に変わります。", 4000);
