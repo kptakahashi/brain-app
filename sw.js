@@ -4,9 +4,11 @@
  *  - VERSION を上げると全ファイルを「まとめて」入れ替える(install時に一括取得)。
  *    個別に古い/新しいが混ざることが原理的に起きない。
  *  - HTMLはネット優先(3秒でタイムアウト→キャッシュ)。PCやGitHubに繋がる時は常に最新。
+ *    Pages は max-age=600 を返すので、HTML と install 時の取得はブラウザの HTTP キャッシュを使わずに問い合わせる
+ *    (使うと、公開から最長 10 分は古い index.html が返り、古い版の画面が出る)。
  *  - GitHub APIと音声Blobはキャッシュしない(アプリ側がIndexedDBで管理)。
  */
-const VERSION = "v60";
+const VERSION = "v61";
 const SHELL = "brain-shell-" + VERSION;
 const FILES = [
   "./",
@@ -21,7 +23,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -76,7 +78,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate") {
     e.respondWith(
       Promise.race([
-        fetch(e.request),
+        fetch(e.request, { cache: "no-cache" }),
         new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000)),
       ])
         .then((res) => {
