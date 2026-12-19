@@ -2895,6 +2895,17 @@ function mdToHtml(md) {
       i--;
       const head = cells(rows[0]);
       const body = rows.slice(/^[\s|:-]+$/.test(rows[1] || "") ? 2 : 1).map(cells);
+      // 4 列以上の表はスマホの幅に収まらず横にずらすことになるので、1 行を 1 枚のカードにして縦に並べる。
+      // カードの見出しは 1 列目、その下に「列名: 内容」を並べる。空の欄は出さない
+      if (head.length >= 4) {
+        html += `<div class="md-rows">${body
+          .map((r) => `<div class="md-row"><div class="md-row-h">${mdInline(r[0] || "")}</div><dl>${head
+            .slice(1)
+            .map((h, j) => (r[j + 1] ? `<dt>${mdInline(h)}</dt><dd>${mdInline(r[j + 1])}</dd>` : ""))
+            .join("")}</dl></div>`)
+          .join("")}</div>`;
+        continue;
+      }
       html += `<div class="md-table"><table><thead><tr>${head.map((c) => `<th>${mdInline(c)}</th>`).join("")}</tr></thead><tbody>${body
         .map((r) => `<tr>${r.map((c) => `<td>${mdInline(c)}</td>`).join("")}</tr>`)
         .join("")}</tbody></table></div>`;

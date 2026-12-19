@@ -725,6 +725,13 @@ button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0
 .md-table table { border-collapse: collapse; font-size: 13.5px; line-height: 1.6; min-width: 100%; }
 .md-table th, .md-table td { border: 1px solid var(--border-strong); padding: 7px 9px; text-align: left; vertical-align: top; word-break: auto-phrase; min-width: 6em; }
 .md-table th { background: var(--surface-2, rgba(0,0,0,.04)); font-weight: 700; }
+/* 4 列以上の表は、1 行を 1 枚のカードにして縦に並べる (横にずらさずに読めるように) */
+.md-rows { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; }
+.md-row { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.md-row-h { margin-bottom: 6px; font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+.md-row dl { display: grid; grid-template-columns: minmax(4em, max-content) 1fr; gap: 4px 12px; margin: 0; font-size: 13.5px; line-height: 1.6; }
+.md-row dt { max-width: 7em; color: var(--ink-2); font-size: 12.5px; }
+.md-row dd { margin: 0; }
 .md-fig { margin: 12px 0 16px; }
 .md-fig img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: zoom-in; }
 .md-fig img.zoom { position: fixed; inset: 0; z-index: 200; width: 100vw; height: 100vh; object-fit: contain; border: 0; border-radius: 0; background: rgba(0,0,0,.92); cursor: zoom-out; }
@@ -816,11 +823,12 @@ button.small { min-height: 44px; }
 .modal.paper .modal-body p, .modal.paper .modal-body li { font-size: 15.5px; line-height: 1.8; }
 .modal.paper .md-table th { background: #f3ead6; }
 .modal.paper .md-table th, .modal.paper .md-table td { border-color: #e5dccb; }
+.modal.paper .md-row { border-color: #e5dccb; }
 .modal.paper .md-fold { border-top-color: #e5dccb; }
 @media (prefers-color-scheme: dark) {
   .modal.paper .modal-box { background: #231d15; color: #f1e6cf; }
   .modal.paper .md-table th { background: #2d251b; }
-  .modal.paper .md-table th, .modal.paper .md-table td, .modal.paper .modal-body h2, .modal.paper .md-fold { border-color: #3a3024; }
+  .modal.paper .md-table th, .modal.paper .md-table td, .modal.paper .md-row, .modal.paper .modal-body h2, .modal.paper .md-fold { border-color: #3a3024; }
 }
 .dr-meta { font-size: 13px !important; color: #f1dfc0 !important; }
 
