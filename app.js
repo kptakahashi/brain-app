@@ -2468,15 +2468,13 @@ async function pullDrawer(btn) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   $("#drawer-root").classList.add("pulling");
   btn.classList.add("pulled");
-  await wait(380);
+  await wait(450);
   const r = btn.getBoundingClientRect();
   const z = document.createElement("div");
-  z.className = "dr-zoom";
-  z.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--c:${btn.style.getPropertyValue("--c")}`;
+  z.className = "dr-zoom go";
+  z.style.cssText = `--x:${r.left}px;--y:${r.top}px;--w:${r.width}px;--h:${r.height}px`;
   document.body.append(z);
-  z.getBoundingClientRect();
-  z.classList.add("go");
-  await wait(420);
+  await wait(450);
   return z;
 }
 function endPull(z) {
@@ -2801,7 +2799,6 @@ async function renderDrawer(opts = {}) {
   } else if (D) {
     html = `<button class="dr-back" data-action="dr-go" data-to="home">← 引き出しの一覧に戻る</button>
       <div class="dr-tray" style="--c:${esc(D.color)}">
-        <div class="dr-plate dr-front">${plateInner(D)}</div>
         <p class="dr-desc">${esc(D.desc)}</p>
         <div class="dr-inside">${D.boxes
           .map((x) => `<section class="dr-sec"><h3 class="dr-sec-h">${phrase(x.name)}<small>${x.cards.length}</small></h3>
