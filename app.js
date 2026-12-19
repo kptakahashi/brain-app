@@ -2460,7 +2460,7 @@ async function exOpen(path) {
 // データは _AI_DIGEST.md(大分類=引き出し、中分類=箱、メインのフレーム=カード)。パスはリポジトリの一覧で引く。
 // 図は vault/メモ/00_assets/concept/<名前>.svg(無ければ仮の記号)。開くたびに GitHub の最新を読み直す。
 /** 一覧の前板に添える英語の副題。無い引き出しは副題を出さない */
-const DRAWER_EN = { "問題解決": "Problem Solving", "認知・意思決定": "Cognition &amp; Decision", "競争戦略": "Competitive Strategy", "組織": "Organization", "リーダーシップ": "Leadership", "コミュニケーション": "Communication" };
+const DRAWER_EN = { "問題解決": "Problem Solving", "意思決定": "Decision Making", "認知・意思決定": "Cognition &amp; Decision", "競争戦略": "Competitive Strategy", "組織": "Organization", "リーダーシップ": "Leadership", "コミュニケーション": "Communication" };
 /** 引き出しの前板の中身: 真鍮の名札枠 (分野名と英語の副題) */
 function plateInner(x) {
   const en = DRAWER_EN[x.name];
@@ -2493,7 +2493,8 @@ function endPull(z) {
   setTimeout(() => z.remove(), 400);
 }
 
-const DRAWER_COLORS = { "問題解決": "#c8892f", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
+// 「認知・意思決定」は 2026-12-19 に「意思決定」へ改めた。Thinking の索引が新しい名前になるまでの間も出せるよう、古い名前も残す
+const DRAWER_COLORS = { "問題解決": "#c8892f", "意思決定": "#3f8f8a", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
 
