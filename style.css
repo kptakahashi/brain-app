@@ -859,3 +859,7 @@ button.small { min-height: 44px; }
    text-wrap: pretty は、段落の最後の行に 1〜2 文字だけ残るのを避ける */
 body { word-break: auto-phrase; overflow-wrap: break-word; }
 p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
+/* 特異点の過去の回 (畳んでおく) */
+.sig-past { margin-top: var(--gap-4); }
+.sig-past summary { min-height: 44px; display: flex; align-items: center; }
+.sig-past-date { margin: var(--gap-3) 0 var(--gap-2); font-size: 13px; font-weight: 700; color: var(--text-3); }

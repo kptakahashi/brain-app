@@ -1039,6 +1039,7 @@ const SIG_CATEGORY = { entertainment: "エンタメ", goods: "日用品・グッ
 const SIG_STAGE = { seed: "事例がごく少数", early: "事例が増え始め", spreading: "広がり始め" };
 let signalsData = null;
 let signalsPending = false;
+let signalsPast = []; // 過去の回 [{date, items}]。新しい回が先
 
 async function renderSignals() {
   const root = $("#know-signals");
@@ -1048,6 +1049,7 @@ async function renderSignals() {
     const [{ data }, pend] = await Promise.all([GH.getJSON(P.signalsLatest, null), readTasks(P.pending, "signals", 3).catch(() => [])]);
     signalsData = data && typeof data === "object" ? data : { items: [] };
     signalsPending = pend.length > 0;
+    loadSignalsPast(); // 待たない。読めたら描き直す
   } catch (e) {
     if (!signalsData) {
       // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
@@ -1058,6 +1060,25 @@ async function renderSignals() {
   if (view === "news" && knowSub === "signals") drawSignals();
 }
 
+// 過去の回は brain/signals/YYYY-MM-DD.json に残っている。最新の回を除いて新しい順に読む
+async function loadSignalsPast() {
+  try {
+    const files = (await GH.listDir("brain/signals"))
+      .map((f) => f.name)
+      .filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n) && n !== ((signalsData && signalsData.date) || "") + ".json")
+      .sort()
+      .reverse();
+    const got = await Promise.all(files.map((n) => GH.getJSON("brain/signals/" + n, null).then(({ data }) => data).catch(() => null)));
+    signalsPast = got.filter((d) => d && Array.isArray(d.items) && d.items.length);
+    if (view === "news" && knowSub === "signals") drawSignals();
+  } catch {}
+}
+
+const sigRow = (it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
+          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
+          <span class="kn-book-title sig-title">${phrase(it.title)}</span>
+          ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`;
+
 function drawSignals() {
   const d = signalsData || { items: [] };
   const items = Array.isArray(d.items) ? d.items : [];
@@ -1065,20 +1086,21 @@ function drawSignals() {
     <p class="kn-lead">${items.length ? `今回は${items.length}件の事例が見つかりました。` : "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。"}</p>
     ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています (目安は20分)。</div>' : ""}
     <div class="kn-books">${
-      items
-        .map((it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
-          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
-          <span class="kn-book-title sig-title">${phrase(it.title)}</span>
-          ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`)
-        .join("") || KN_EMPTY("まだ" + SIG_LABEL + "はありません", "毎週月曜の朝に届きます。")
+      items.map(sigRow).join("") || KN_EMPTY("まだ" + SIG_LABEL + "はありません", "毎週月曜の朝に届きます。")
     }</div>
     ${d.report && items.length ? `<details class="nd-more"><summary>調査について</summary><p>${esc(d.report)}</p></details>` : ""}
-    <div class="btn-row"><button class="ghost" data-action="sig-scan" ${signalsPending ? "disabled" : ""}>今すぐ探す</button></div>`;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・固定文字
+    <div class="btn-row"><button class="ghost" data-action="sig-scan" ${signalsPending ? "disabled" : ""}>今すぐ探す</button></div>
+    ${signalsPast.length ? `<details class="nd-more sig-past"${sigPastOpen ? " open" : ""}><summary>過去の${esc(SIG_LABEL)} (${signalsPast.length}回分・${signalsPast.reduce((n, p) => n + p.items.length, 0)}件)</summary>${
+      signalsPast.map((p) => `<h3 class="sig-past-date">${esc(p.date || "")}</h3><div class="kn-books">${p.items.map(sigRow).join("")}</div>`).join("")
+    }</details>` : ""}`;
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
   $("#know-signals").innerHTML = html;
+  const past = $("#know-signals .sig-past");
+  if (past) past.addEventListener("toggle", () => { sigPastOpen = past.open; });
 }
 
-const sigById = (id) => ((signalsData && signalsData.items) || []).find((x) => x.id === id);
+let sigPastOpen = false; // 過去の回を開いたままにする (描き直しで閉じないように)
+const sigById = (id) => [((signalsData && signalsData.items) || []), ...signalsPast.map((p) => p.items)].flat().find((x) => x.id === id);
 
 function sigDetail(id) {
   const it = sigById(id);
