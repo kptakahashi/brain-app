@@ -445,6 +445,7 @@ async function createTask(type, title, payload, opts = {}) {
 // 記す (引き出しに入れる)と聴く (音声)は引き出しの中の画面、鍛えるは考えるの中の画面。
 const VIEW_PARENT = { capture: "drawer", learn: "drawer", train: "think" };
 function switchView(v) {
+  recShowing = "";
   view = v;
   // 引き出しは全画面。ヘッダーだけ隠し、下のタブは出したままにする
   document.body.classList.toggle("dr-immersive", v === "drawer");
@@ -745,6 +746,7 @@ let knowSub = localStorage.getItem("brain.know.sub") || "news";
 if (!["news", "books", "signals"].includes(knowSub)) knowSub = "news";
 
 function setKnowSub(sub) {
+  if (sub !== knowSub) recShowing = "";
   knowSub = sub;
   try { localStorage.setItem("brain.know.sub", sub); } catch {}
   $$("#know-seg button").forEach((b) => b.classList.toggle("active", b.dataset.know === sub));
@@ -826,6 +828,9 @@ let bookOwned = null;     // owned.json の books(手元にある本。写真と
 let ownedFilter = "";
 const bookAt = { domain: null };
 let bookRec = null;       // { pending: bool, last: 依頼JSON|null }
+// おすすめの結果は、届いてから最初に本の画面を開いたときだけ出す。見た結果は端末に覚え、次に開いたときは出さない
+let recSeen = (() => { try { return localStorage.getItem("brain.bookRec.seen") || ""; } catch { return ""; } })();
+let recShowing = "";
 
 async function loadBooks() {
   if (!bookshelf) bookshelf = await DB.get("bookshelf");
@@ -878,6 +883,12 @@ function recHtml() {
   if (bookRec.pending) return '<div class="kn-note"><span class="spinner"></span>AIが今の関心に合う本を選んでいます (目安は10分)。</div>';
   const r = bookRec.last && bookRec.last.result;
   if (!r) return "";
+  const key = String(bookRec.last.created || "");
+  if (key !== recShowing) {
+    if (key === recSeen) return "";
+    recSeen = recShowing = key;
+    try { localStorage.setItem("brain.bookRec.seen", key); } catch {}
+  }
   const picks = (Array.isArray(r.picks) ? r.picks : []).map((p) => ({ p, b: bookById(p.book_id) })).filter((x) => x.b);
   return `<div class="kn-rec"><b>直近のおすすめ</b><span class="kn-rec-when">${esc(fmtTime(bookRec.last.created))}</span>
     ${r.summary_for_user ? `<p>${esc(r.summary_for_user)}</p>` : ""}
