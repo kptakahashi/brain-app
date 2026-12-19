@@ -969,19 +969,20 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .is-home .dr-tool span { font-size: 13px; color: #7a6a4a; }
 .is-home .dr-tool svg { width: 9px; height: 9px; fill: #7a6a4a; }
 
-/* 引く演出: 選んだ引き出しが手前に出て下に側板が見え、ほかは暗くなる。そのあと中が画面いっぱいに広がる */
-.pulling .dr-plate:not(.pulled) { filter: brightness(.45); }
-.dr-plate.pulled { z-index: 2; animation: none; transform: translateY(10px) scale(1.08); }
-.dr-plate.pulled::after { content: ""; position: absolute; left: 6%; right: 6%; top: 100%; height: 0; background: var(--front-d); box-shadow: 0 0 0 2px var(--gap); animation: dr-side .38s cubic-bezier(.3,.7,.2,1) forwards; }
-@keyframes dr-side { to { height: 16px; } }
-.dr-zoom { position: fixed; z-index: 40; pointer-events: none; border-radius: 12px; background: var(--ink);
-  box-shadow: inset 0 0 0 9px var(--gold-4), inset 0 0 0 11px var(--ink);
-  transition: left .42s cubic-bezier(.6,0,.2,1), top .42s cubic-bezier(.6,0,.2,1), width .42s cubic-bezier(.6,0,.2,1), height .42s cubic-bezier(.6,0,.2,1), border-radius .42s, opacity .35s; }
-.dr-zoom.go { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
-.dr-zoom.out { opacity: 0; }
+/* 引く演出: 選んだ引き出しが手前に引き出され、下に引き出しの側板が伸び、ほかは暗くなる。そのあと中が画面いっぱいに広がる。
+   一覧の登場の動き (dr-in) と同じ要素なので、transition ではなく keyframes で動かす (transition だと途中を通らずに飛ぶ) */
+.pulling .dr-plate:not(.pulled) { filter: brightness(.45); transition: filter .3s; }
+.dr-plate.pulled { z-index: 2; animation: dr-pullout .45s cubic-bezier(.3,.7,.2,1) forwards; }
+@keyframes dr-pullout { from { transform: none; box-shadow: inset -4px -4px 0 var(--front-d), 0 0 0 rgba(0,0,0,0); }
+  to { transform: translateY(14px) scale(1.12); box-shadow: inset -4px -4px 0 var(--front-d), 0 18px 22px rgba(10,4,0,.6); } }
+.dr-plate.pulled::after { content: ""; position: absolute; left: 5%; right: 5%; top: 100%; height: 0; background: var(--front-d); box-shadow: 0 0 0 2px var(--gap); animation: dr-side .45s cubic-bezier(.3,.7,.2,1) forwards; }
+@keyframes dr-side { to { height: 22px; } }
+.dr-zoom { position: fixed; z-index: 40; pointer-events: none; left: var(--x); top: var(--y); width: var(--w); height: var(--h); background: #2a180c; box-shadow: inset 0 0 0 5px var(--front-d), inset 0 26px 30px rgba(0,0,0,.6); }
+.dr-zoom.go { animation: dr-open .45s cubic-bezier(.6,0,.2,1) forwards; }
+@keyframes dr-open { to { left: 0; top: 0; width: 100vw; height: 100vh; } }
+.dr-zoom.out { animation: dr-open .01s forwards, dr-fade .35s forwards; }
+@keyframes dr-fade { to { opacity: 0; } }
 
-/* 引き出しの中の画面の上に出す前板 */
-.dr-front { min-height: 150px; animation: none; outline: 0; }
 .dr-tray { animation: dr-rise .45s cubic-bezier(.3,.7,.2,1) both; }
 @keyframes dr-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 /* 分野名は同じ種類の情報なので、6 つとも同じ大きさにそろえる (いちばん長い名前が窓に収まる大きさ) */
