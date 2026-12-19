@@ -455,7 +455,16 @@ function switchView(v) {
   navPush();
   refresh();
 }
-$$("#tabbar button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
+$$("#tabbar button").forEach((b) => b.addEventListener("click", () => {
+  // 引き出しの中やノートを見ているときに「引き出し」をもう一度押すと、ノートを閉じて引き出しの一覧に戻る
+  if (b.dataset.view === "drawer" && (VIEW_PARENT[view] || view) === "drawer") {
+    noteBack.length = 0;
+    $("#modal").hidden = true;
+    if (!$("#rv").hidden) closeViewer();
+    Object.assign(drawerAt, { d: null, b: null, c: null });
+  }
+  switchView(b.dataset.view);
+}));
 
 async function refresh() {
   try {
