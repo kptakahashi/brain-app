@@ -29,6 +29,7 @@ const P = {
   bookStatus: "brain/books/status.json",
   bookOwned: "brain/books/owned.json",
   signalsLatest: "brain/signals/latest.json",
+  sigFeedback: "brain/signals/feedback.json",
   panelIndex: "brain/panel/results/index.json",
   panelDir: "brain/panel/results",
   practiceIndex: "brain/practice/index.json",
@@ -374,6 +375,7 @@ async function runJob(job) {
   if (job.kind === "putFile") await GH.putFile(job.path, job.text, job.message);
   else if (job.kind === "cardsSync") await pushCards(job.answers);
   else if (job.kind === "bookStatus") await pushBookStatus(job);
+  else if (job.kind === "sigFeedback") await pushSigFeedback(job);
 }
 
 const MAX_ATTEMPTS = 20;
@@ -1040,9 +1042,20 @@ const SIG_STAGE = { seed: "事例がごく少数", early: "事例が増え始め
 let signalsData = null;
 let signalsPending = false;
 let signalsPast = []; // 過去の回 [{date, items}]。新しい回が先
+// 特異点の評価。毎回の探索の前に AI が読み、好みのメモ (brain/signals/taste.md) を書き直す (signals_scan.md の §0)
+let sigFeedback = null; // { <id>: { rating, reasons, title, category, anomaly, stage, rated } }
+const SIG_RATING = { good: "面白い", ok: "ふつう", bad: "つまらない" };
+const SIG_REASON = { surprise: "意外だった", business: "事業につながりそう", known: "もう知っていた", mundane: "身近すぎる", weak: "根拠が弱い" };
 
 async function renderSignals() {
   const root = $("#know-signals");
+  if (!sigFeedback) sigFeedback = (await DB.get("sigFeedback")) || {};
+  GH.getJSON(P.sigFeedback, null).then(async ({ data }) => {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    sigFeedback = data;
+    await DB.set("sigFeedback", sigFeedback);
+    if (view === "news" && knowSub === "signals") drawSignals();
+  }).catch(() => {});
   if (!signalsData) knLoading(root);
   else drawSignals();
   try {
@@ -1075,7 +1088,8 @@ async function loadSignalsPast() {
 }
 
 const sigRow = (it) => `<button class="kn-sig" data-action="sig-detail" data-id="${esc(it.id)}">
-          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
+          <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}${
+            sigRated(it.id) ? `<i class="sig-rated">${esc(SIG_RATING[sigRated(it.id)] || "")}</i>` : ""}</span>
           <span class="kn-book-title sig-title">${phrase(it.title)}</span>
           ${it.observed_use ? `<span class="kn-book-by">${esc(it.observed_use)}</span>` : ""}</button>`;
 
@@ -1099,8 +1113,54 @@ function drawSignals() {
   if (past) past.addEventListener("toggle", () => { sigPastOpen = past.open; });
 }
 
+const sigRated = (id) => ((sigFeedback || {})[id] || {}).rating || "";
 let sigPastOpen = false; // 過去の回を開いたままにする (描き直しで閉じないように)
 const sigById = (id) => [((signalsData && signalsData.items) || []), ...signalsPast.map((p) => p.items)].flat().find((x) => x.id === id);
+
+/** 評価のボタン。評価したら理由を選べる (任意・複数) */
+function sigRateHtml(id) {
+  const f = (sigFeedback || {})[id] || {};
+  const reasons = f.reasons || [];
+  return `<div class="bd-status sig-rate" role="group" aria-label="この事例の評価">${Object.entries(SIG_RATING)
+    .map(([k, v]) => `<button class="${f.rating === k ? "active" : ""}" data-action="sig-rate" data-id="${esc(id)}" data-r="${k}">${v}</button>`)
+    .join("")}</div>${
+    f.rating
+      ? `<div class="sig-reasons" role="group" aria-label="理由 (任意)">${Object.entries(SIG_REASON)
+          .map(([k, v]) => `<button class="${reasons.includes(k) ? "active" : ""}" data-action="sig-reason" data-id="${esc(id)}" data-r="${k}">${v}</button>`)
+          .join("")}</div>`
+      : '<p class="sig-rate-note">評価は、次に探すときの好みのメモに使います。</p>'
+  }`;
+}
+
+/** 評価を変える。同じ評価をもう一度押すと外す */
+async function setSigFeedback(id, change) {
+  const it = sigById(id);
+  if (!it) return;
+  sigFeedback = sigFeedback || {};
+  const cur = sigFeedback[id] || { rating: "", reasons: [] };
+  const next = change(structuredClone(cur));
+  const entry = next.rating
+    ? { rating: next.rating, reasons: next.rating === cur.rating ? next.reasons : [], title: it.title || "", category: it.category || "", anomaly: it.anomaly || "", stage: it.stage || "", rated: today() }
+    : null;
+  if (entry) sigFeedback[id] = entry;
+  else delete sigFeedback[id];
+  await DB.set("sigFeedback", sigFeedback);
+  const top = $("#modal-body").scrollTop;
+  sigDetail(id);
+  $("#modal-body").scrollTop = top;
+  drawSignals();
+  await queueOrRun({ kind: "sigFeedback", id, entry });
+}
+
+/** feedback.json は事例ごとに書き足す (他の評価を消さない) */
+async function pushSigFeedback(job) {
+  await GH.updateJSON(P.sigFeedback, {}, (d) => {
+    const data = d && typeof d === "object" && !Array.isArray(d) ? d : {};
+    if (job.entry) data[job.id] = job.entry;
+    else delete data[job.id];
+    return data;
+  }, `brain: 特異点の評価 ${job.id} ${job.entry ? job.entry.rating : "解除"}`);
+}
 
 function sigDetail(id) {
   const it = sigById(id);
@@ -1112,6 +1172,7 @@ function sigDetail(id) {
     <span class="kn-tags">${it.category ? `<i>${esc(SIG_CATEGORY[it.category] || it.category)}</i>` : ""}${
       it.anomaly ? `<i>${esc(SIG_ANOMALY[it.anomaly] || it.anomaly)}</i>` : ""}${it.stage ? `<i class="kn-st">${esc(SIG_STAGE[it.stage] || it.stage)}</i>` : ""}</span>
     <h3 class="kn-d-title">${phrase(it.title)}</h3>
+    ${sigRateHtml(it.id)}
     <section class="bd-why"><h4>実際の使われ方</h4><p>${esc(it.observed_use || "")}</p></section>
     ${it.intended_use ? `<section class="bd-why"><h4>本来の使い方</h4><p>${esc(it.intended_use)}</p></section>` : ""}
     ${it.why ? `<section class="bd-why"><h4>そう使う理由 (仮説)</h4><p>${esc(it.why)}</p></section>` : ""}
@@ -3177,6 +3238,11 @@ document.addEventListener("click", async (ev) => {
     if (view === "news" && knowSub === "books") drawBooks();
   }
   else if (a === "sig-detail") sigDetail(el.dataset.id);
+  else if (a === "sig-rate") setSigFeedback(el.dataset.id, (f) => ({ ...f, rating: f.rating === el.dataset.r ? "" : el.dataset.r }));
+  else if (a === "sig-reason") {
+    const r = el.dataset.r;
+    setSigFeedback(el.dataset.id, (f) => ({ ...f, reasons: (f.reasons || []).includes(r) ? f.reasons.filter((x) => x !== r) : [...(f.reasons || []), r] }));
+  }
   else if (a === "sig-panel") {
     const it = sigById(el.dataset.id);
     if (!it) return;

@@ -863,3 +863,10 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .sig-past { margin-top: var(--gap-4); }
 .sig-past summary { min-height: 44px; display: flex; align-items: center; }
 .sig-past-date { margin: var(--gap-3) 0 var(--gap-2); font-size: 13px; font-weight: 700; color: var(--text-3); }
+/* 特異点の評価 */
+.sig-rate { margin-top: var(--gap-3); }
+.sig-rate-note { margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
+.sig-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 var(--gap-2); }
+.sig-reasons button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.sig-reasons button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.kn-tags .sig-rated { background: var(--accent-soft); color: var(--accent); }
