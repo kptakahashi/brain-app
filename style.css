@@ -493,7 +493,7 @@ body.dr-immersive #player { display: none !important; }
 .dr-fig .dash { stroke-dasharray: 5 5; }
 .dr-fig .inkf { fill: currentColor; stroke: none; }
 .dr-fig .accf { fill: var(--c); stroke: none; }
-.dr-fig .soft { fill: var(--c); fill-opacity: .14; stroke: none; }
+.dr-fig .soft { fill: var(--c); fill-opacity: .24; stroke: none; }
 .dr-fig text, .dr-fig .t { fill: currentColor; stroke: none; font-size: 13px; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; }
 .dr-fig .ta { fill: var(--c); stroke: none; font-size: 13px; font-weight: 700; }
 .dr-fig .ts { fill: currentColor; stroke: none; font-size: 11px; opacity: .8; }
