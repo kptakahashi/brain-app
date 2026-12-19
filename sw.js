@@ -8,14 +8,14 @@
  *    (使うと、公開から最長 10 分は古い index.html が返り、古い版の画面が出る)。
  *  - GitHub APIと音声Blobはキャッシュしない(アプリ側がIndexedDBで管理)。
  */
-const VERSION = "v64";
+const VERSION = "v65";
 const SHELL = "brain-shell-" + VERSION;
 const FILES = [
   "./",
   "./index.html",
-  "./style.css?v=51",
-  "./app.js?v=51",
-  "./gh.js?v=51",
+  "./style.css?v=52",
+  "./app.js?v=52",
+  "./gh.js?v=52",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",

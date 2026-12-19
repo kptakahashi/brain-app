@@ -462,6 +462,7 @@ $$("#tabbar button").forEach((b) => b.addEventListener("click", () => {
     $("#modal").hidden = true;
     if (!$("#rv").hidden) closeViewer();
     Object.assign(drawerAt, { d: null, b: null, c: null });
+    for (const k of Object.keys(drawerScroll)) delete drawerScroll[k];
   }
   switchView(b.dataset.view);
 }));
@@ -2497,6 +2498,12 @@ function endPull(z) {
 const DRAWER_COLORS = { "問題解決": "#c8892f", "意思決定": "#3f8f8a", "認知・意思決定": "#3f8f8a", "競争戦略": "#b5523b", "組織": "#6f8f3e", "リーダーシップ": "#7a5c9e", "コミュニケーション": "#3d6fa3" };
 let drawerData = null;
 const drawerAt = { d: null, b: null, c: null };
+// 引き出しの中 (カードの一覧)で最後に見ていた位置。引き出しの名前ごとに覚え、カードやノートから戻ったときにその位置で開く
+const drawerScroll = {};
+let drawerShownTray = null; // いま画面に出しているカードの一覧の引き出しの名前。一覧でないときは null
+$("#drawer-root").addEventListener("scroll", (e) => {
+  if (drawerShownTray) drawerScroll[drawerShownTray] = e.currentTarget.scrollTop;
+}, { passive: true });
 
 /** 語の途中で改行しないよう、文字の種類 (カタカナ・漢字・英数)の続きを折り返さない塊 (span.ph)にする。ひらがなや記号は前の塊につなげる */
 function phrase(text) {
@@ -2832,9 +2839,20 @@ async function renderDrawer(opts = {}) {
       </div>`;
   }
   root.classList.toggle("is-home", !D && drawerData.length > 0);
+  // 描き直す間の scroll は位置の記録に数えない (中身が短くなって位置が詰められるため)
+  drawerShownTray = null;
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = `<div class="dr-lamp" aria-hidden="true"></div><div class="dr-room-in">${html}</div>`;
-  root.scrollTop = 0;
+  // カードの一覧は最後に見ていた位置で開く。それ以外 (一覧・カード)は上から見せる。
+  // 位置はすぐと、次に画面を描く時の 2 回戻す (描き直した直後は位置が効かない端末があるため)
+  const tray = D && !C ? D.name : null;
+  const top = (tray && drawerScroll[tray]) || 0;
+  root.scrollTop = top;
+  requestAnimationFrame(() => {
+    if (tray !== (drawerAt.c === null ? drawerAt.d : null)) return;
+    root.scrollTop = top;
+    drawerShownTray = tray;
+  });
   fitText(root);
   fillFigures(root);
   if (C && C.path && !C.fig) showFrameSlide(C.path);
@@ -3473,6 +3491,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "open-wiki") openWiki(el.dataset.name);
   else if (a === "dr-open") {
     if ($("#drawer-root").classList.contains("pulling")) return;
+    delete drawerScroll[el.dataset.name]; // 一覧から開き直したときは上から見せる
     pullDrawer(el).then((z) => { drawerGo({ d: el.dataset.name, b: null, c: null }); endPull(z); });
   }
   else if (a === "dr-listen") playFrameAudio(el.dataset.word);
