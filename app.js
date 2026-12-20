@@ -2170,7 +2170,7 @@ let drillRun = null; // 解いている回 { qs, i, stage, res: [{q, ok}], pick:
 const drillQs = () => (window.DRILL && window.DRILL.questions) || [];
 const drillTypes = () => (window.DRILL && window.DRILL.types) || {};
 const drillAreas = () => (window.DRILL && window.DRILL.areas) || {};
-/** 正答率を集める単位。論証は型、カードは「条件のつながり」、確率の問題は領域、手順の問題は手順の領域 */
+/** 正答率を集める単位。論証は型、カードは「逆向きの読み替え」(cond)、確率の問題は領域、手順の問題は手順の領域 */
 const drillStatKey = (q) => (q.kind === "card" ? "cond" : q.kind === "judge" ? q.type : q.kind === "steps" ? "s:" + q.area : q.kind === "calib" ? "a:calib" : "a:" + q.area);
 function drillStatName(k) {
   const t = drillTypes()[k];
@@ -2418,7 +2418,7 @@ function drillQuestionHtml(q) {
   }
   if (q.kind === "judge") {
     if (r.stage === "type") {
-      return `<p class="dk-text">${esc(q.text)}</p><p class="dk-q">どこでつながっていませんか。</p>
+      return `<p class="dk-text">${esc(q.text)}</p><p class="dk-q">どの誤りですか。</p>
         <div class="dk-types">${Object.entries(drillTypes())
           .map(([k, t]) => `<button class="dk-type" data-action="drill-type" data-t="${esc(k)}"><b>${esc(t.name)}</b><small>${esc(t.hint)}</small></button>`)
           .join("")}</div>`;
