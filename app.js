@@ -2535,7 +2535,7 @@ function drillDraw() {
   const head = `<div class="dk-head"><span class="dk-kind">${esc(DRILL_KIND[q.kind] || "")}</span><span class="dk-count">${r.i + 1} / ${r.qs.length}</span></div>
     <div class="dk-bar"><div style="width:${Math.round((r.i / r.qs.length) * 100)}%"></div></div>`;
   const body = r.stage === "done"
-    ? drillFeedbackHtml(q, r.res[r.res.length - 1].ok) + `<button class="primary ex-go" data-action="drill-next">${r.i + 1 < r.qs.length ? "次の問題へ" : "結果を見る"}</button>`
+    ? drillFeedbackHtml(q, r.res[r.res.length - 1].ok) + `<button class="primary ex-go" data-action="drill-next">${r.i + 1 < r.qs.length ? "次の問題へ" : "結果を見る"}</button><button class="text-btn dk-redo" data-action="drill-redo">答え直す</button>`
     : drillQuestionHtml(q);
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = head + `<section class="dk-box">${body}</section>`;
@@ -2546,6 +2546,8 @@ function drillPrepare() {
   const r = drillRun;
   const q = r.qs[r.i];
   r.prep = r.i;
+  // 答え直すときに、答える前の記録へ戻すための控え
+  r.snap = JSON.stringify(drill);
   r.stage = "ask";
   r.pick = [];
   if (!q) return;
@@ -2626,6 +2628,16 @@ async function drillAction(a, el) {
     const f = drill.frames[q.id];
     if (f) f.second = x; else drill.frames[q.id] = { first: x };
     return drillRecord(q, null, x);
+  }
+  if (a === "drill-redo") {
+    // 答える前の記録に戻し、同じ問題をもう一度出す
+    drill = JSON.parse(r.snap);
+    r.res.pop();
+    drillPrepare();
+    drillSave();
+    drillDraw();
+    window.scrollTo(0, 0);
+    return;
   }
   if (a === "drill-next") {
     r.i++;
