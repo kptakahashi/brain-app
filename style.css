@@ -1035,3 +1035,9 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .dk-step-ex { font-weight: 400; color: var(--text-3); }
 .dk-step-ok { color: var(--ok); }
 .dk-step-ng { color: var(--err); }
+.dk-lv { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.dk-num { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.dk-num span { flex: 1; font-size: 14px; line-height: 1.5; }
+.dk-num input { width: 110px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 10px; font: inherit; font-size: 17px; text-align: right; background: var(--surface); color: var(--text); }
+.dk-num b { min-width: 2.5em; font-size: 14px; font-weight: 400; color: var(--text-2); }
+p.dk-step-ng { margin: 0 0 4px; font-size: 13px; }
