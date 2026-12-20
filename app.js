@@ -677,7 +677,9 @@ function newsDetail(id) {
   const url = it.primary_url || it.url || "";
   const meta = [it.source, it.author, it.published].filter(Boolean).map(esc).join(" · ");
   const conf = { high: "確度 高", medium: "確度 中", low: "確度 低" }[it.confidence] || "";
-  $("#modal-title").textContent = c.label;
+  const order = newsOrder();
+  const pos = order.indexOf(id);
+  $("#modal-title").textContent = pos >= 0 && order.length > 1 ? `${c.label} (${order.length}件中${pos + 1}件目)` : c.label;
   // 読む順番: 題 → 発信元 → いちばん大事な点 → 要約 → 関係する考え方 → (畳む) 原文の情報 (デザインレビュー③)
   const orig = it.headline && it.title && it.headline !== it.title ? it.title : "";
   const why =
@@ -685,7 +687,7 @@ function newsDetail(id) {
     ((it.also_reported_by || []).length ? "<p>同じ件を報じた媒体: " + esc(it.also_reported_by.join("、")) + "</p>" : "");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-12-14 に全件確認)
   $("#modal-body").innerHTML =
-    '<article class="nd">' +
+    '<article class="nd" data-news-id="' + esc(id) + '">' +
     '<h3 class="nd-title" style="--np-c:' + c.color + '">' + esc(it.headline || it.title || "") + "</h3>" +
     '<div class="nd-meta">' + meta + (conf ? '<span class="nd-conf">' + conf + "</span>" : "") + "</div>" +
     (it.injection_alert
@@ -732,6 +734,26 @@ function outlineHtml(it) {
     (it.outline_partial ? '<div class="news-outline-note">途中までしか読めなかったため、読めた部分の構成です。</div>' : "") +
     "</details>"
   );
+}
+
+/** 記事の並び。一覧に出ている順にする。一覧が無いとき (別の画面から開いたとき) はデータの順 */
+function newsOrder() {
+  const shown = $$("#news-list [data-action='news-detail'][data-id]").map((el) => el.dataset.id).filter(Boolean);
+  return shown.length ? shown : ((newsData && newsData.items) || []).map((x) => x.id).filter(Boolean);
+}
+
+/** 開いている記事から、前 (step = -1) か次 (step = 1) の記事に移る。端では知らせて止まる */
+function newsStep(id, step) {
+  const order = newsOrder();
+  const i = order.indexOf(id);
+  const next = i < 0 ? null : order[i + step];
+  if (!next) return toast(step > 0 ? "これが最後の記事です。" : "これが最初の記事です。", 1800);
+  newsDetail(next);
+  const body = $("#modal-body");
+  body.scrollTop = 0;
+  body.classList.remove("swipe-l", "swipe-r");
+  void body.offsetWidth; // アニメーションをやり直す
+  body.classList.add(step > 0 ? "swipe-l" : "swipe-r");
 }
 
 function newsItem(id) {
@@ -3446,6 +3468,7 @@ $("#explore-seg").addEventListener("click", (e) => {
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 // ---------------------------------------------------------------- 横スワイプで面を切り替える
 // 知る (ニュース/本/特異点)・調べる (深掘り/パネル)で、左右に払うと隣の面へ移る
+// ニュースの記事を開いているときは、左右に払うと前後の記事へ移る
 const SWIPE_SUBS = {
   news: { order: ["news", "books", "signals"], cur: () => knowSub, go: (k) => { setKnowSub(k); renderKnow(); } },
   explore: { order: ["research", "panel"], cur: () => exploreSub, go: (k) => { setExploreSub(k); renderExploreAll(); } },
@@ -3453,22 +3476,26 @@ const SWIPE_SUBS = {
 let swipe = null;
 document.addEventListener("touchstart", (e) => {
   swipe = null;
-  if (e.touches.length !== 1 || !SWIPE_SUBS[view] || !$("#modal").hidden || !$("#rv").hidden) return;
+  const nd = !$("#modal").hidden && $("#modal-body .nd[data-news-id]");
+  if (e.touches.length !== 1 || !$("#rv").hidden) return;
+  if (!nd && (!SWIPE_SUBS[view] || !$("#modal").hidden)) return;
   // 入力欄や横にスクロールする場所の上では切り替えない
   if (e.target.closest("input, textarea, select, audio, [data-noswipe]")) return;
   for (let el = e.target; el && el !== document.body; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return;
   }
   const t = e.touches[0];
-  swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+  swipe = { x: t.clientX, y: t.clientY, at: Date.now(), newsId: nd ? nd.dataset.newsId : "" };
 }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (!swipe) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
   const quick = Date.now() - swipe.at < 700;
+  const newsId = swipe.newsId;
   swipe = null;
   if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+  if (newsId) return newsStep(newsId, dx < 0 ? 1 : -1);
   const S = SWIPE_SUBS[view];
   if (!S) return;
   const i = S.order.indexOf(S.cur());
