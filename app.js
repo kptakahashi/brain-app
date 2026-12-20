@@ -221,7 +221,7 @@ function showKindleConfirm(data) {
       ${data.format === "text" ? `<button class="ghost" data-action="kindle-stash">端末にためる</button>` : ""}
       <button class="ghost" data-action="modal-close">取り込まない</button>
     </div>
-    ${data.format === "text" ? `<p class="hint">「端末にためる」は、同じ本のハイライトを何回かに分けて集め、後でまとめて送るときに使います。</p>` : ""}`;
+`;
   $("#modal").hidden = false;
   window._sharedKindle = data;
   // 続きの貼り付けは見出しが無く書名が取れないので、ためている本の名前を入れておく (分割して足すとき用)
@@ -1061,7 +1061,6 @@ function drawBooks() {
     const own = ownedOnly();
     html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
       <h2 class="kn-hero">読んだ本<span class="kn-date">${list.length + own.length}冊</span></h2>
-      <p class="kn-lead">ここにある本は、おすすめに出ません。</p>
       ${list.length ? `<h3 class="kn-h">本棚から読んだ本<small class="kn-h-n">${list.length}</small></h3><div class="kn-books">${list.map(bookCard).join("")}</div>` : ""}
       ${own.length ? `<h3 class="kn-h">手元にある本<small class="kn-h-n">${own.length}</small></h3>
         <input id="owned-q" class="kn-owned-q" placeholder="書名・著者で絞り込み" value="${esc(ownedFilter)}">
@@ -1244,7 +1243,6 @@ function drawSignals() {
   const d = signalsData || { items: [] };
   const items = Array.isArray(d.items) ? d.items : [];
   const html = `<h2 class="kn-hero">${esc(SIG_LABEL)}<span class="kn-date">${esc(d.date || "")}</span></h2>
-    <p class="kn-lead">${items.length ? `今回は${items.length}件の事例が見つかりました。` : "商品や娯楽が本来とは違う使われ方をしている例を、多くの人に広まる前に集めます。毎週月曜の朝に更新されます。"}</p>
     ${signalsPending ? '<div class="kn-note"><span class="spinner"></span>AIが探しています (目安は20分)。</div>' : ""}
     <div class="kn-books">${
       items.map(sigRow).join("") || KN_EMPTY("まだ" + SIG_LABEL + "はありません", "毎週月曜の朝に届きます。")
@@ -1275,7 +1273,7 @@ function sigRateHtml(id) {
       ? `<div class="sig-reasons" role="group" aria-label="理由 (任意)">${Object.entries(SIG_REASON)
           .map(([k, v]) => `<button class="${reasons.includes(k) ? "active" : ""}" data-action="sig-reason" data-id="${esc(id)}" data-r="${k}">${v}</button>`)
           .join("")}</div>`
-      : '<p class="sig-rate-note">評価は、次に探すときの好みのメモに使います。</p>'
+      : ""
   }`;
 }
 
@@ -2413,7 +2411,7 @@ function drillQuestionHtml(q) {
     if (r.stage === "conf") {
       return `<p class="dk-text">${esc(q.text)}</p><p class="dk-q">「${r.tf ? "正しい" : "誤り"}」と答えました。この答えが当たっている確率は、どのくらいだと思いますか。</p>
         <div class="dk-conf">${DRILL_CONF.map((c) => `<button class="dk-ans" data-action="drill-conf" data-c="${c}">${c}%</button>`).join("")}</div>
-        <p class="dk-why">50%は「当てずっぽう」、99%は「ほぼ確実」という意味です。</p>`;
+`;
     }
     return `<p class="dk-q">次の文は、正しいですか、誤りですか。</p><p class="dk-text">${esc(q.text)}</p>
       <div class="dk-two"><button class="dk-ans" data-action="drill-tf" data-v="1">正しい</button><button class="dk-ans" data-action="drill-tf" data-v="0">誤り</button></div>`;
@@ -2494,7 +2492,7 @@ function drillFeedbackHtml(q, ok) {
     const f = drill.frames[q.id];
     if (!f.second) {
       return `<p class="dk-verdict">記録しました</p>
-        <p class="dk-why">この問題は、日を改めて、別の言い方でもう一度出します。答えの意味は、そのときに説明します。</p>`;
+`;
     }
     const pick = (x) => q[x.v].options[x.ans];
     const same = pick(f.first) === pick(f.second);
@@ -2853,13 +2851,9 @@ function exToday() {
 
 function drawExplain() {
   const t = exToday();
-  // 練習の進め方は、初めて開いたときだけ開いておく
-  const how = $("#ex-howto");
-  if (how && !localStorage.getItem("exHowtoSeen")) { how.open = true; localStorage.setItem("exHowtoSeen", "1"); }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-today").innerHTML = t
-    ? `<section class="ex-today"><h2 class="ex-today-h">言語化の練習</h2>
-      <p class="ex-today-src">${t === exPicked ? "選んだフレームです。" : esc(t.label) + "から出題しています。"}</p>
+    ? `<section class="ex-today">${helpHead("言語化の練習", `「練習を始める」を押すと ChatGPT が開きます。音声会話で、題材を見ずに説明します。終わったら ChatGPT に「記録」と送り、出てきた記録を Brain に貼ります。Claude が評価して、点数と次に練習することを残します。題材は「${t === exPicked ? "思考のフレーム" : t.label}」から選んでいます。`)}
       <p class="ex-today-t">${esc(t.title)}</p>
       <p class="ex-today-q">この題材を見ずに、1分で説明してください。</p>
       <button class="primary ex-go" data-action="ex-start" data-k="${esc(t.k)}" data-id="${esc(t.id)}">練習を始める</button>
@@ -2905,7 +2899,7 @@ async function exPickOpen() {
   if (!drawerData || !drawerData.length) return toast("フレームを読み込めませんでした。引き出しを一度開いてから、もう一度押してください。");
   $("#modal-title").textContent = "思考のフレームから選ぶ";
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
-  $("#modal-body").innerHTML = `<p class="hint">選んだフレームを、見ずに1分で説明します。</p>` + drawerData
+  $("#modal-body").innerHTML = drawerData
     .map((d) => `<section class="fp-d" style="--c:${esc(d.color)}"><h3 class="fp-dn">${esc(d.name)}</h3>${d.boxes
       .map((b) => `<div class="fp-b"><div class="fp-bn">${esc(b.name)}</div><div class="fp-ws">${b.cards
         .map((c) => `<button class="fp-w" data-action="ex-pick" data-id="${esc(c.word)}">${esc(c.word)}</button>`)
@@ -2934,7 +2928,7 @@ function exPasteModal(id, text) {
     <textarea id="ex-record" rows="12" placeholder="ChatGPT が出した【説明の練習の記録】をここに貼ってください">${esc(text || "")}</textarea>
     <div class="btn-row"><button class="ghost" data-action="ex-clip">コピーした記録を貼る</button>
       <button class="primary" data-action="ex-send" data-id="${esc(id || "")}">評価を依頼する</button></div>
-    <p class="hint">Claude が記録を読み、主張が1文で言えているか、初めて聞く人に伝わるか、次に何を練習するかを返します。</p>`;
+`;
   $("#modal").hidden = false;
 }
 
@@ -3679,9 +3673,9 @@ document.addEventListener("click", async (ev) => {
     $("#modal-title").textContent = "設定";
     $("#modal-body").innerHTML = `<div class="cards">
       <div class="card"><div class="title">接続先のリポジトリ</div><div class="meta">${esc(c.owner || "")}/${esc(c.repo || "")} (${esc(c.branch || "main")})</div></div>
-      <div class="card clickable" data-action="force-sync"><div class="title">今すぐ同期</div><div class="meta">カード、プレイリスト、依頼の状況をGitHubから読み込み直します</div></div>
+      <div class="card clickable" data-action="force-sync"><div class="title">今すぐ同期</div></div>
       <div class="card clickable" data-action="force-update"><div class="title">アプリを最新版に更新</div><div class="meta">表示が崩れたときに使います</div></div>
-      <div class="card clickable" data-action="logout"><div class="title">接続をやり直す</div><div class="meta">接続情報を消し、アクセストークンを入れ直します</div></div>
+      <div class="card clickable" data-action="logout"><div class="title">接続をやり直す</div></div>
     </div>`;
     $("#modal").hidden = false;
     return;
