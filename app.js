@@ -715,6 +715,7 @@ function newsDetail(id) {
     '<button class="text-btn nd-hide" data-action="news-hide" data-id="' + esc(it.id || "") + '">関心がない</button>' +
     "</div></article>";
   $("#modal").hidden = false;
+  $("#modal-body").scrollTop = 0; // 前に開いた画面のスクロール位置を引き継がず、題から読ませる
 }
 
 /** 原文の構成 (節ごとの要点)。無い記事 (古い日・本文を読めなかった記事)は何も出さない */
