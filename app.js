@@ -3023,14 +3023,18 @@ async function exOpen(path) {
     $("#modal-body").textContent = "評価を読み込めませんでした。電波がない可能性があります。";
     return;
   }
-  const li = (a) => (Array.isArray(a) && a.length ? "<ul>" + a.map((y) => "<li>" + esc(y) + "</li>").join("") + "</ul>" : "");
+  // 抜けごとに「こう言えばよかった」の1文を添える (gap_fixes。2026-12-20 より前の評価には無い)
+  const fixes = (a) => (Array.isArray(a) ? a : []);
+  const gapsHtml = (gaps, gf) =>
+    "<ul>" + gaps.map((y, i) => "<li>" + esc(y) + (fixes(gf)[i] ? '<span class="ex-fix"><b>こう言えばよかった</b>' + esc(fixes(gf)[i]) + "</span>" : "") + "</li>").join("") + "</ul>";
   const qa = (r.qa || []).map((y) => `<div class="ex-qa"><b>問い: ${esc(y.q || "")}</b><div>${esc(y.a || "")}</div></div>`).join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
   $("#modal-body").innerHTML = `<h3 class="ex-title">${esc(r.title || "")}</h3>
     <div class="meta">${esc(r.date || "")}</div>
     <div class="kn-block"><b>伝わりやすさ (5点満点)</b>最初の説明 ${esc(String(r.score_first ?? "?"))}点 → 最後の説明 ${esc(String(r.score_last ?? "?"))}点<br>${esc(r.score_reason || "")}</div>
     ${r.claim ? `<div class="kn-block"><b>あなたの主張を1文にすると</b>${esc(r.claim)}</div>` : ""}
-    ${(r.gaps || []).length ? `<div class="kn-block"><b>まだ説明できていない点</b>${li(r.gaps)}</div>` : ""}
+    ${(r.gaps || []).length ? `<div class="kn-block"><b>まだ説明できていない点</b>${gapsHtml(r.gaps, r.gap_fixes)}</div>` : ""}
+    ${r.model ? `<div class="kn-block kn-tr"><b>模範の説明</b>${esc(r.model)}</div>` : ""}
     ${r.next ? `<div class="kn-block"><b>次に練習すること</b>${esc(r.next)}</div>` : ""}
     <details class="ex-raw"><summary>説明と質問のやり取り</summary>
       <div class="kn-block"><b>最初の説明</b>${esc(r.first || "")}</div>
