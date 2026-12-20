@@ -542,6 +542,8 @@ body.dr-tabs .dr-menu { opacity: 0; pointer-events: none; }
 .kn-block { padding: 12px 14px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.8; }
 .kn-block > b { display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .04em; color: var(--c, var(--accent)); }
 .kn-block.kn-tr { background: var(--accent-soft); }
+.ex-fix { display: block; margin: 4px 0 10px; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--text); }
+.ex-fix b { display: block; font-size: 12px; color: var(--accent); }
 .kn-ev { margin-top: 6px; font-size: 13px; line-height: 1.75; }
 .kn-ev-who { display: block; font-size: 12px; font-weight: 700; color: var(--text-2); }
 .kn-frames { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
