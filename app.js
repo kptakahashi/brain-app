@@ -1071,11 +1071,14 @@ function drawBooks() {
     const c = readCats().find((x) => x.id === id) || { id, label: "その他" };
     const list = books.filter((b) => isRead(b) && readCatOf(b.domain) === id);
     const own = ownedOnly().filter((o) => readCatOf(o.cat) === id);
-    html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
+    html = `<button class="kn-back" data-action="book-domain" data-id="_read">← 読んだ本に戻る</button>
       <h2 class="kn-hero" style="--c:${esc(BOOK_COLORS[id] || "#8a6a2f")}">${phrase(c.label)}<span class="kn-date">読んだ本 ${list.length + own.length}冊</span></h2>
       ${list.length ? `<div class="kn-books">${list.map(bookCard).join("")}</div>` : ""}
       ${own.length ? `<div class="kn-owned">${ownedListHtml(own, true)}</div>` : ""}
       ${!list.length && !own.length ? KN_EMPTY("この分類の読んだ本はありません", "") : ""}`;
+  } else if (bookAt.domain === "_read") {
+    html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
+      ${readBoxesHtml(books)}`;
   } else if (D) {
     // 棚には読んだ本も残し、「読了」の印を付けて後ろに並べる
     const list = books.filter((b) => b.domain === D.id);
@@ -1098,10 +1101,9 @@ function drawBooks() {
                   <span class="kn-shelf-name">${phrase(d.label)}</span>
                   <span class="kn-shelf-n">${n}冊${read(d.id) ? ` ・ 読了${read(d.id)}冊` : ""}</span></button>`;
               })
-              .join("")}</div>`
+              .join("")}<button class="kn-shelf" data-action="book-domain" data-id="_read"><span class="kn-shelf-name">読んだ本</span><span class="kn-shelf-n">${books.filter(isRead).length + ownedOnly().length}冊</span></button></div>`
           : KN_EMPTY("本棚にはまだ本がありません", "毎月1日にAIが本棚を見直し、最初の本を追加します。")
-      }
-      ${readBoxesHtml(books)}`;
+      }`;
   }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
   root.innerHTML = html;
@@ -1118,14 +1120,14 @@ function readCats() {
 function readCatOf(id) {
   return readCats().some((c) => c.id === id) ? id : "other";
 }
-/** 本棚の画面の下に出す「読んだ本」の箱。本棚で読んだ本と手元にある本を、分類ごとに数える。
+/** 本棚の「読んだ本」を開いたときの、分類の箱。本棚で読んだ本と手元にある本を、分類ごとに数える。
  *  絞り込みの欄に文字があれば、箱の代わりに当たった本を並べる */
 function readBoxesHtml(books) {
   const shelfRead = books.filter(isRead);
   const own = ownedOnly();
   const total = shelfRead.length + own.length;
-  if (!total) return `<h3 class="kn-h">読んだ本</h3>${KN_EMPTY("まだ読んだ本はありません", "本の詳細画面で「読んだ」を押すと、ここに入ります。")}`;
-  return `<h3 class="kn-h">読んだ本<small class="kn-h-n">${total}</small></h3>
+  if (!total) return `<h2 class="kn-hero">読んだ本</h2>${KN_EMPTY("まだ読んだ本はありません", "本の詳細画面で「読んだ」を押すと、ここに入ります。")}`;
+  return `<h2 class="kn-hero">読んだ本<span class="kn-date">${total}冊</span></h2>
     <input id="owned-q" class="kn-owned-q" placeholder="書名・著者で探す" value="${esc(ownedFilter)}">
     <div id="owned-list">${readResultsHtml(books)}</div>`;
 }
