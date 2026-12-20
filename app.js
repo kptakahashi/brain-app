@@ -2160,14 +2160,14 @@ async function renderThink() {
 }
 
 // ---------------------------------------------------------------- 判断の練習 (論理・バイアス・確率。問題は drill.js、記録は端末と brain/drill/log.json)
-// 1日10問。うち2問は「手順で解く」問題で、手助けを4段階で減らしていく (下の「手順で解く」の注記)。
-// 論証とカードで間違えた問題は、1日後・3日後・7日後・21日後にもう一度出す。
+// 1日10問。うち2問は「手順で解く」問題で、答えたあとに段ごとの解き方と、間違いやすい点、応用を読む。
+// 論証とカードと手順で解く問題で間違えた問題は、1日後・3日後・7日後・21日後にもう一度出す。
 // 見積もり (anchor)、言い方 (frame)、確信の度合い (calib) は、本人の答えの偏りを集めて、あとで本人に返す。
 const DRILL_STEPS = [1, 3, 7, 21];
 const DRILL_KIND = { judge: "論証を判定する", card: "確かめるカードを選ぶ", anchor: "数字を見積もる", frame: "選ぶ", guess: "確率を直感で選ぶ", calib: "確信の度合いを付ける", steps: "手順で解く" };
 const DRILL_CONF = [50, 70, 90, 99];
-let drill = null; // 端末の記録 { seen: {id: {n, ok, step, due, last}}, stats: {キー: {n, ok}}, lv: {領域: {stage: 段階1〜4, self: 段階2で自分で解く段の数}}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] }
-let drillRun = null; // 解いている回 { qs, i, stage, res: [{q, ok}], pick: [], anchor, frame }。手順で解く問題は lv, phase, cur, pair, si, ans, lab, sub, procOk も持つ
+let drill = null; // 端末の記録 { seen: {id: {n, ok, step, due, last}}, stats: {キー: {n, ok}}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] }
+let drillRun = null; // 解いている回 { qs, i, stage, res: [{q, ok}], pick: [], anchor, frame }。手順で解く問題は ans (答え) と order (選択肢の並び) も持つ
 
 const drillQs = () => (window.DRILL && window.DRILL.questions) || [];
 const drillTypes = () => (window.DRILL && window.DRILL.types) || {};
@@ -2190,7 +2190,7 @@ const shuf = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0])
 
 async function drillLoad() {
   if (!drill) drill = (await DB.get("drill")) || {};
-  for (const [k, v] of Object.entries({ seen: {}, stats: {}, lv: {}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] })) if (!drill[k]) drill[k] = v;
+  for (const [k, v] of Object.entries({ seen: {}, stats: {}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] })) if (!drill[k]) drill[k] = v;
   return drill;
 }
 const drillSave = () => DB.set("drill", drill);
@@ -2204,7 +2204,9 @@ function drillPick() {
   const st = by("steps");
   const lastOf = (area) => st.filter((q) => q.area === area && s[q.id]).map((q) => s[q.id].last).sort().pop() || "";
   const areas = shuf([...new Set(st.map((q) => q.area))]).sort((a, b) => (lastOf(a) < lastOf(b) ? -1 : 1)).slice(0, 2);
-  const head = areas.map((a) => shuf(st.filter((q) => q.area === a)).sort(older)[0]);
+  // 期限の来た復習があれば、先に入れる
+  const due = st.filter((q) => s[q.id] && s[q.id].due && s[q.id].due <= t).sort((a, b) => (s[a.id].due < s[b.id].due ? -1 : 1));
+  const head = [...new Set([...due, ...areas.map((a) => shuf(st.filter((q) => q.area === a)).sort(older)[0])])].slice(0, 2);
   const out = [];
   const add = (q) => { if (q && out.length < 8 && !out.includes(q)) out.push(q); };
   // 期限の来た復習を3問まで
@@ -2329,37 +2331,8 @@ const drillAreaQ = (q) => {
   return a && a.q ? `<p class="dk-area">${esc(a.name)}の問い: ${esc(a.q)}</p>` : "";
 };
 
-// ---- 手順で解く。手助けを4段階で減らす (学習の研究に合わせた。お手本と問題の組、後ろの段からの手助けの削減、
-//      段ごとの正誤、数字は選ばずに入れる、使う手順を自分で選ぶ)
-// 段階1: お手本を1段ずつ開いて読み、すぐ数字の違う同じ種類の問題を解く。最初は最後の段だけを自分で解く
-// 段階2: 手順の見出しを見ながら、後ろの段から自分で解く。正解なら、自分で解く段を1つ増やす
-// 段階3: 手順の見出しと問題の種類を隠す。どの手順で解くかを選び、段ごとに次に何をするかを選んでから解く
-// 段階4: 問題文だけを見て、最後の答えを出す。間違えたら、段ごとの解き方を開く
-// 正解なら1つ上へ、間違えたら1つ下へ進む (段階2の中では、自分で解く段の数を1つずつ上げ下げする)
-const DRILL_STAGE_TEXT = {
-  1: "お手本を読み、すぐ似た問題を解く",
-  2: "手順の見出しを見ながら、後ろの段から自分で解く",
-  3: "どの手順で解くかを自分で選んで解く",
-  4: "手助けなしで、最後の答えだけを出す",
-};
-function drillLv(area, n) {
-  const v = drill.lv[area] || { stage: 1, self: 1 };
-  return { stage: v.stage, self: Math.min(Math.max(v.self || 1, 1), n) };
-}
-function drillLvNext(area, n, lv, ok) {
-  let { stage, self } = lv;
-  if (ok) {
-    if (stage === 1) { stage = 2; self = Math.min(2, n); }
-    else if (stage === 2) { if (self < n) self++; else stage = 3; }
-    else if (stage === 3) stage = 4;
-  } else if (stage === 2) {
-    if (self > 1) self--; else stage = 1;
-  } else if (stage === 3) { stage = 2; self = n; }
-  else if (stage === 4) stage = 3;
-  drill.lv[area] = { stage, self };
-  return drill.lv[area];
-}
-const drillLvText = (lv, n) => `段階${lv.stage}/4: ${DRILL_STAGE_TEXT[lv.stage]}${lv.stage === 2 ? ` (${n}段のうち、後ろの${lv.self}段)` : ""}`;
+// ---- 手順で解く。問題文を読み、最後の段の答えだけを出す。答えたあとに、使う考え方、段ごとの解き方、
+//      間違いやすい点、応用の順に解説を出す。間違えた問題は、論証と同じ間隔 (1日後・3日後・7日後・21日後) で出し直す
 
 /** 入れた数字を読む。全角の数字、カンマ、「約」、単位は外す */
 function drillNum(s) {
@@ -2370,169 +2343,52 @@ function drillNum(s) {
   return t !== "" && Number.isFinite(v) ? v : null;
 }
 const drillNumOk = (inp, v) => v != null && Math.abs(v - inp.ans) <= (inp.tol != null ? inp.tol : Math.max(Math.abs(inp.ans) * 0.05, 0.01));
-const drillStepOk = (st, a) => (st.inputs ? a && st.inputs.every((inp, j) => drillNumOk(inp, a[j])) : a === st.answer);
+const drillStepOk = (st, a) => (st.inputs ? Array.isArray(a) && st.inputs.every((inp, j) => drillNumOk(inp, a[j])) : a === st.answer);
 const drillStepAns = (st) => (st.inputs ? st.inputs.map((inp) => `${inp.label}: ${inp.ans.toLocaleString()}${inp.unit}`).join("、") : st.options[st.answer]);
 const drillStepMine = (st, a) => (st.inputs ? st.inputs.map((inp, j) => `${inp.label}: ${a && a[j] != null ? a[j].toLocaleString() : "空欄"}${inp.unit}`).join("、") : st.options[a]);
-const drillStepAreas = () => Object.entries(drillAreas()).filter(([, a]) => a.steps);
-/** 自分で解く最初の段。段階1と2は後ろの self 段、段階3は全部、段階4は最後の段だけ */
-const drillFrom = (r, n) => (r.lv.stage <= 2 ? n - r.lv.self : r.lv.stage === 3 ? 0 : n - 1);
+const drillLast = (q) => q.steps[q.steps.length - 1];
+/** 答える問い。領域に ask があればそれを、無ければ最後の段の見出しから番号を外して出す */
+function drillAsk(q) {
+  const a = drillAreas()[q.area], st = drillLast(q);
+  return a.ask || (st.h || a.steps[q.steps.length - 1]).replace(/^[①-⑳]\s*/, "");
+}
 
-/** 手順で解く問題の、段の並び。お手本の段と解き終えた段は答えと説明を、いま解く段は入力か選択肢を出す */
-function drillStepsHtml(q, done) {
-  const r = drillRun, labels = drillAreas()[q.area].steps, n = q.steps.length, from = drillFrom(r, n);
-  const head = (st, k) => esc(st.h || labels[k]);
-  return q.steps
-    .map((st, k) => {
-      const solved = done || (k >= from && k < r.si);
-      if (!solved && k < from && r.lv.stage === 4) return ""; // 段階4は、解く前の段を見せない
-      if (solved || k < from) {
-        const a = r.ans[k];
-        const mark = k < from || a === undefined ? `<span class="dk-step-ex">${r.lv.stage === 4 ? "解き方" : "お手本"}</span>` : drillStepOk(st, a) ? `<span class="dk-step-ok">正解</span>` : `<span class="dk-step-ng">あなたの答え: ${esc(drillStepMine(st, a))}</span>`;
-        const lab = r.lab[k] === false ? `<p class="dk-step-ng">次の段に選んだ手順は違っていました。</p>` : "";
-        return `<div class="dk-step"><p class="dk-step-h">${head(st, k)}${mark}</p>${lab}<p class="dk-step-a">${esc(drillStepAns(st))}</p><p class="dk-step-n">${esc(st.note)}</p></div>`;
-      }
-      if (k !== r.si) return "";
-      if (r.lv.stage === 3 && r.sub === "label") {
-        return `<div class="dk-step now"><p class="dk-step-h">${k + 1}段目: 次に何をしますか</p><div class="dk-opts">${r.lorder
-          .map((i) => `<button class="dk-opt" data-action="drill-slabel" data-i="${i}">${esc(q.steps[i].h || labels[i])}</button>`)
-          .join("")}</div></div>`;
-      }
-      const h = r.lv.stage === 4 ? "答えを出してください" : head(st, k);
-      if (st.inputs) {
-        return `<div class="dk-step now"><p class="dk-step-h">${h}</p>${st.inputs
-          .map((inp, j) => `<label class="dk-num"><span>${esc(inp.label)}</span><input id="drill-num-${j}" type="text" inputmode="decimal" autocomplete="off"><b>${esc(inp.unit)}</b></label>`)
-          .join("")}<button class="primary ex-go" data-action="drill-num">答える</button></div>`;
-      }
-      return `<div class="dk-step now"><p class="dk-step-h">${h}</p><div class="dk-opts">${r.order[k]
-        .map((i) => `<button class="dk-opt" data-action="drill-step" data-i="${i}">${esc(st.options[i])}</button>`)
-        .join("")}</div></div>`;
-    })
+function drillStepsQuestionHtml(q) {
+  const r = drillRun, st = drillLast(q);
+  const body = st.inputs
+    ? `${st.inputs.map((inp, j) => `<label class="dk-num"><span>${esc(inp.label)}</span><input id="drill-num-${j}" type="text" inputmode="decimal" autocomplete="off"><b>${esc(inp.unit)}</b></label>`).join("")}<button class="primary ex-go" data-action="drill-num">答える</button>`
+    : `<div class="dk-opts">${r.order.map((i) => `<button class="dk-opt" data-action="drill-step" data-i="${i}">${esc(st.options[i])}</button>`).join("")}</div>`;
+  return `<p class="dk-text">${esc(q.text)}</p><p class="dk-q">${esc(drillAsk(q))}</p>${body}`;
+}
+
+function drillStepsFeedbackHtml(q, ok) {
+  const r = drillRun, a = drillAreas()[q.area], st = drillLast(q);
+  const mine = ok ? `<p class="dk-why">答え: ${esc(drillStepAns(st))}</p>` : `<p class="dk-why">あなたの答え: ${esc(drillStepMine(st, r.ans))}<br>正しい答え: ${esc(drillStepAns(st))}</p>`;
+  const steps = q.steps
+    .map((s, k) => `<div class="dk-step"><p class="dk-step-h">${esc(s.h || a.steps[k])}</p><p class="dk-step-a">${esc(drillStepAns(s))}</p><p class="dk-step-n">${esc(s.note)}</p></div>`)
     .join("");
+  const sec = (h, t) => (t ? `<h3 class="dk-sec">${esc(h)}</h3><p class="dk-why">${esc(t)}</p>` : "");
+  return `<p class="dk-verdict ${ok ? "ok" : "ng"}">${ok ? "正解です" : "不正解です"}</p>${mine}<p class="dk-text">${esc(q.text)}</p>
+    ${sec("使う考え方", a.idea)}<h3 class="dk-sec">解き方</h3>${steps}${sec("間違いやすい点", q.trap)}${sec("応用", q.more)}`;
 }
 
-/** 手順で解く問題の画面 (解いている間) */
-function drillStepsQuestionHtml() {
-  const r = drillRun, q = r.cur, n = q.steps.length;
-  const lv = `<p class="dk-lv">${esc(drillLvText(r.lv, n))}</p>`;
-  if (r.phase === "ex") {
-    const ex = r.qs[r.i];
-    const shown = ex.steps
-      .slice(0, r.exShown)
-      .map((st, k) => `<div class="dk-step"><p class="dk-step-h">${esc(st.h || drillAreas()[ex.area].steps[k])}<span class="dk-step-ex">お手本</span></p><p class="dk-step-a">${esc(drillStepAns(st))}</p><p class="dk-step-n">${esc(st.note)}</p></div>`)
-      .join("");
-    const btn = r.exShown < n
-      ? `<button class="primary ex-go" data-action="drill-ex-more">次の段を見る (${r.exShown + 1}/${n})</button>`
-      : `<button class="primary ex-go" data-action="drill-ex-go">似た問題を解く</button>`;
-    return `${lv}<p class="dk-q">直感では間違えやすい問題を、決まった手順で解けるようにする練習です。まず、お手本で手順を1段ずつ読みます。読み終えたら、数字の違う同じ種類の問題を、自分で解きます。</p>
-      ${drillAreaQ(ex)}<p class="dk-text">${esc(ex.text)}</p>${shown}${btn}`;
-  }
-  if (r.phase === "proc") {
-    return `${lv}<p class="dk-text">${esc(q.text)}</p><p class="dk-q">この問題は、どの手順で解きますか。</p>
-      <div class="dk-opts">${r.porder.map(([k, a]) => `<button class="dk-opt" data-action="drill-proc" data-a="${esc(k)}">${esc(a.name)}の手順</button>`).join("")}</div>`;
-  }
-  const from = drillFrom(r, n);
-  const intro = r.lv.stage === 4
-    ? "途中の段は出しません。自分で手順を思い出して解き、最後の答えだけを入れてください。"
-    : r.lv.stage === 3 ? "段ごとに、次に何をするかを選んでから解いてください。"
-      : from > 0 ? `上の${from}段はお手本です。残りの${n - from}段を、上から順に自分で解いてください。` : "すべての段を、上から順に自分で解いてください。";
-  const proc = r.lv.stage === 3 && r.procOk === false ? `<p class="dk-step-ng">選んだ手順は違っていました。正しくは「${esc(drillAreas()[q.area].name)}」の手順です。</p>` : "";
-  return `${lv}${r.lv.stage <= 2 ? drillAreaQ(q) : ""}<p class="dk-text">${esc(q.text)}</p>${proc}<p class="dk-q">${esc(intro)}</p>${drillStepsHtml(q, false)}`;
-}
-
-/** 手順で解く問題の、答えたあとの画面 */
-function drillStepsFeedbackHtml(ok) {
-  const r = drillRun, q = r.cur, n = q.steps.length;
-  const from = drillFrom(r, n), mine = q.steps.slice(from).length;
-  const nOk = q.steps.filter((st, k) => k >= from && drillStepOk(st, r.ans[k])).length;
-  const head = ok ? "正解です" : r.lv.stage === 4 ? "答えが違っていました。段ごとの解き方を見てください" : `自分で解いた${mine}段のうち、${nOk}段が正解でした`;
-  const next = drill.lv[q.area];
-  return `<p class="dk-verdict ${ok ? "ok" : "ng"}">${esc(head)}</p>${drillAreaQ(q)}<p class="dk-text">${esc(q.text)}</p>${drillStepsHtml(q, true)}
-    <p class="dk-why">次にこの種類の問題を解くときは、${esc(drillLvText(next, n))} の形で解きます。</p>`;
-}
-
-/** 手順で解く問題を解き終えたときの記録。正誤で段階を上げ下げする */
-function drillStepsFinish() {
-  const r = drillRun, q = r.cur, n = q.steps.length, from = drillFrom(r, n);
-  const ok = q.steps.every((st, k) => k < from || drillStepOk(st, r.ans[k])) && r.procOk !== false && !r.lab.includes(false);
-  const lv0 = { ...r.lv };
-  drillLvNext(q.area, n, r.lv, ok);
-  drillTouch(q);
-  drillStat(q, ok);
-  r.si = n;
-  drillRecord(q, ok, { stage: lv0.stage, self: lv0.self, pair: r.qs[r.i].id !== q.id ? r.qs[r.i].id : undefined });
-}
-
-/** 手順で解く問題の準備。段階1は、お手本 (今日の問題) と、同じ種類で数字の違う問題を組にする */
-function drillStepsPrepare(q) {
-  const r = drillRun, n = q.steps.length;
-  r.lv = drillLv(q.area, n);
-  r.cur = q;
-  r.phase = "steps";
-  if (r.lv.stage === 1) {
-    const s = drill.seen;
-    const others = shuf(drillQs().filter((x) => x.kind === "steps" && x.area === q.area && x.id !== q.id))
-      .sort((a, b) => ((s[a.id] ? s[a.id].last : "") < (s[b.id] ? s[b.id].last : "") ? -1 : 1));
-    if (others.length) { r.phase = "ex"; r.exShown = 1; r.pair = others[0]; r.lv = { stage: 1, self: 1 }; }
-    else r.lv = { stage: 2, self: 1 };
-  }
-  if (r.lv.stage === 3) {
-    r.phase = "proc";
-    r.porder = shuf(drillStepAreas());
-  }
-  drillStepsReset();
-}
-function drillStepsReset() {
-  const r = drillRun, q = r.cur, n = q.steps.length;
-  r.si = drillFrom(r, n);
-  r.ans = [];
-  r.lab = [];
-  r.sub = r.lv.stage === 3 ? "label" : "body";
-  r.procOk = null;
-  r.order = q.steps.map((st) => (st.options ? shuf(st.options.map((_, i) => i)) : []));
-  r.lorder = shuf(q.steps.map((_, i) => i));
-}
-
-/** 手順で解く問題の操作 */
 function drillStepsAction(a, el) {
-  const r = drillRun, q = r.cur, n = q.steps.length;
-  if (a === "drill-ex-more") { r.exShown++; return drillDraw(); }
-  if (a === "drill-ex-go") {
-    drillTouch(r.qs[r.i]);
-    r.cur = r.pair;
-    r.phase = "steps";
-    drillStepsReset();
-    drillDraw();
-    window.scrollTo(0, 0);
-    return;
+  const r = drillRun, q = r.qs[r.i], st = drillLast(q);
+  if (a === "drill-step") r.ans = Number(el.dataset.i);
+  else {
+    const vals = st.inputs.map((_, j) => drillNum(($(`#drill-num-${j}`) || {}).value));
+    if (vals.some((v) => v == null)) return toast("数字を入れてください。");
+    r.ans = vals;
   }
-  if (a === "drill-proc") {
-    r.procOk = el.dataset.a === q.area;
-    r.phase = "steps";
-    return drillDraw();
-  }
-  if (a === "drill-slabel") {
-    r.lab[r.si] = Number(el.dataset.i) === r.si;
-    r.sub = "body";
-    return drillDraw();
-  }
-  if (a === "drill-step" || a === "drill-num") {
-    const st = q.steps[r.si];
-    if (a === "drill-step") r.ans[r.si] = Number(el.dataset.i);
-    else {
-      const vals = st.inputs.map((_, j) => drillNum(($(`#drill-num-${j}`) || {}).value));
-      if (vals.some((v) => v == null)) return toast("数字を入れてください。");
-      r.ans[r.si] = vals;
-    }
-    r.si++;
-    r.sub = r.lv.stage === 3 ? "label" : "body";
-    if (r.si < n) return drillDraw();
-    return drillStepsFinish();
-  }
+  const ok = drillStepOk(st, r.ans);
+  drillMark(q, ok);
+  drillRecord(q, ok, { ans: r.ans });
+  window.scrollTo(0, 0);
 }
 
 function drillQuestionHtml(q) {
   const r = drillRun;
-  if (q.kind === "steps") return drillStepsQuestionHtml();
+  if (q.kind === "steps") return drillStepsQuestionHtml(q);
   if (q.kind === "guess") {
     return `<p class="dk-text">${esc(q.q)}</p><p class="dk-q">計算はせずに、直感で選んでください。</p>
       <div class="dk-opts">${q.options.map((o, i) => `<button class="dk-opt" data-action="drill-guess" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
@@ -2585,7 +2441,7 @@ function drillQuestionHtml(q) {
 function drillFeedbackHtml(q, ok) {
   const types = drillTypes();
   const r = drillRun;
-  if (q.kind === "steps") return drillStepsFeedbackHtml(ok);
+  if (q.kind === "steps") return drillStepsFeedbackHtml(q, ok);
   if (q.kind === "guess") {
     return `<p class="dk-verdict ${ok ? "ok" : "ng"}">${ok ? "正解です" : "不正解です"}</p>${drillAreaQ(q)}
       <p class="dk-text">${esc(q.q)}</p><p class="dk-right">正しい答え: ${esc(q.options[q.answer])}</p>
@@ -2679,7 +2535,11 @@ function drillPrepare() {
   r.stage = "ask";
   r.pick = [];
   if (!q) return;
-  if (q.kind === "steps") drillStepsPrepare(q);
+  if (q.kind === "steps") {
+    const st = drillLast(q);
+    r.ans = null;
+    r.order = st.options ? shuf(st.options.map((_, i) => i)) : [];
+  }
   if (q.kind === "anchor") {
     const nh = drill.anchors.filter((a) => a.hi).length, nl = drill.anchors.length - nh;
     r.hi = nh === nl ? Math.random() < 0.5 : nh < nl;
@@ -2738,7 +2598,7 @@ async function drillAction(a, el) {
     drillStat(q, ok);
     return drillRecord(q, ok, { tf: r.tf, conf });
   }
-  if (q.kind === "steps" && r.stage !== "done") return drillStepsAction(a, el);
+  if (q.kind === "steps" && r.stage !== "done" && (a === "drill-step" || a === "drill-num")) return drillStepsAction(a, el);
   if (a === "drill-cmp") { r.cmp = el.dataset.v; r.stage = "est"; drillDraw(); const inp = $("#drill-est"); if (inp) inp.focus(); return; }
   if (a === "drill-est-go") {
     const est = Number(($("#drill-est") || {}).value);
@@ -2775,13 +2635,13 @@ async function renderDrillEntry() {
     .flatMap(([k, a]) => {
       const out = [];
       if (drill.stats["a:" + k]) out.push(`<tr><th>${esc(a.name)}</th><td>${cell(drill.stats["a:" + k])}</td></tr>`);
-      if (drill.stats["s:" + k] || drill.lv[k]) out.push(`<tr><th>手順で解く (${esc(a.name)})</th><td>${cell(drill.stats["s:" + k])}。いまは${esc(drillLvText(drillLv(k, a.steps.length), a.steps.length))}</td></tr>`);
+      if (drill.stats["s:" + k]) out.push(`<tr><th>手順で解く (${esc(a.name)})</th><td>${cell(drill.stats["s:" + k])}</td></tr>`);
       return out;
     })
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = `<section class="ex-today dk-entry"><h2 class="ex-today-h">判断の練習</h2>
-    <p class="ex-today-src">論理の型、バイアス、確率を、1日10問で練習します。最初の2問は、確率と論理の問題を決まった手順で解く練習です。お手本から始め、慣れるにつれて手助けを減らします。</p>
+    <p class="ex-today-src">論理の型、バイアス、確率を、1日10問で練習します。最初の2問は、確率と論理の計算問題です。答えたあとに、解き方と間違いやすい点を読みます。</p>
     ${day ? `<p class="ex-today-q">今日は${day.n}問を解き、正誤のある問題${day.sc}問のうち${day.ok}問が正解でした。</p>` : `<p class="ex-today-q">根拠から結論が言えるかを判定し、言えないときはどこでつながっていないかを選びます。</p>`}
     <button class="primary ex-go" data-action="drill-start">${day ? "もう10問解く" : "今日の10問を始める"}</button>
     <details class="dk-stats"><summary>型と領域ごとの正答率 (これまでの合計)</summary><table>${rows}${more}</table>
