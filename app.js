@@ -1140,6 +1140,19 @@ function matchBookNote(o, paths, owned) {
   const mine = owned.filter((b) => bookKey(b.author) === ak);
   return byA.length === 1 && mine.length === 1 ? byA[0].p : null;
 }
+/** 要約とハイライトを書いた本のノートが Vault にあれば、ボタンの列 sel の先頭に「本のノートを読む」を足す。
+ *  本棚の本と手元にある本の両方の画面で使う。ノートの一覧を読めなければ、そう知らせる */
+async function addBookNoteButton(o, sel) {
+  const idx = await loadNoteIndex();
+  const row = $(sel);
+  if (!row || $("#modal").hidden) return;
+  if (!idx) return toast("本のノートの一覧を読めませんでした。電波のある所で開き直してください。");
+  const paths = Object.values(idx).filter((x) => x.includes("/70_事例/書籍/") && !x.includes("/読書感想/") && !x.endsWith("/_INDEX.md"));
+  const path = matchBookNote(o, paths, bookOwned || []);
+  if (!path) return;
+  row.querySelectorAll(".primary").forEach((x) => { x.className = "ghost"; });
+  row.insertAdjacentHTML("afterbegin", `<button class="primary" data-action="open-note" data-path="${esc(path)}">本のノートを読む</button>`);
+}
 document.addEventListener("input", (e) => {
   if (e.target.id !== "owned-q") return;
   ownedFilter = e.target.value;
@@ -1171,7 +1184,7 @@ function bookDetail(id) {
       .map(([k, v]) => `<button class="${st === k ? "active" : ""}" data-action="book-status" data-id="${esc(b.id)}" data-s="${k}">${v}</button>`)
       .join("")}</div>
     ${b.why ? `<section class="bd-why"><h4>この本を選んだ理由</h4><p>${esc(b.why)}</p></section>` : ""}
-    <div class="nd-actions"><button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button>
+    <div class="nd-actions" id="book-btns"><button class="ghost" data-action="book-deep" data-id="${esc(b.id)}">リサーチする</button>
       <button class="primary" data-action="ex-start" data-k="book" data-id="${esc(b.id)}">説明の練習</button></div>
     <div class="nd-links"><a href="${esc(amazonUrl(b))}" target="_blank" rel="noopener noreferrer">Amazonで探す</a></div>
     ${evidenceHtml(b.evidence, "選んだ根拠")}
@@ -1179,6 +1192,7 @@ function bookDetail(id) {
     ${biblio.length || tags.length ? `<details class="nd-more"><summary>書誌情報</summary>${biblio.map((x) => `<p>${esc(x)}</p>`).join("")}${tags.length ? `<p>${esc(tags.join("・"))}</p>` : ""}</details>` : ""}
   </div>`;
   $("#modal").hidden = false;
+  addBookNoteButton({ title: b.ja_title || b.title, author: b.author }, "#book-btns");
 }
 
 async function setBookStatus(id, status) {
@@ -4092,15 +4106,7 @@ document.addEventListener("click", async (ev) => {
       <div class="kn-d-meta">${esc([o.author, o.format === "kindle" ? "Kindle" : o.source === "amazon" ? "紙の本" : "本棚の写真から", o.bought && o.bought + "年に購入"].filter(Boolean).join(" · "))}</div>
       <div class="btn-row" id="owned-btns"><button class="primary" data-action="ex-start" data-k="owned" data-id="${esc(o.title)}">説明の練習</button></div></div>`;
     $("#modal").hidden = false;
-    // 要約とハイライトを書いた本のノートが Vault にあれば、開くボタンを先頭に足す。一覧を読めなければ足さない
-    const idx = await loadNoteIndex();
-    const paths = idx ? Object.values(idx).filter((x) => x.includes("/70_事例/書籍/") && !x.includes("/読書感想/") && !x.endsWith("/_INDEX.md")) : [];
-    const path = matchBookNote(o, paths, bookOwned || []);
-    const row = $("#owned-btns");
-    if (path && row && !$("#modal").hidden) {
-      row.querySelector(".primary").className = "ghost";
-      row.insertAdjacentHTML("afterbegin", `<button class="primary" data-action="open-note" data-path="${esc(path)}">本のノートを読む</button>`);
-    }
+    addBookNoteButton(o, "#owned-btns");
   }
   else if (a === "ex-send") exSend(el.dataset.id);
   else if (a === "ex-open") exOpen(el.dataset.path);
