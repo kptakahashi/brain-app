@@ -696,8 +696,7 @@ function newsDetail(id) {
     (it.injection_alert
       ? '<div class="news-alert">⚠️ 記事にAIへの指示らしき文が埋め込まれていました: ' + esc(it.injection_alert) + "</div>"
       : "") +
-    (it.so_what ? '<p class="nd-key">' + esc(it.so_what) + "</p>" : "") +
-    '<div class="nd-body">' + (it.summary || []).map((x) => "<p>" + esc(x) + "</p>").join("") + "</div>" +
+    (it.message ? newsReasonHtml(it) : newsOldBodyHtml(it)) +
     (it.whats_new ? '<div class="nd-sub"><b>従来の見方との違い</b><p>' + esc(it.whats_new) + "</p></div>" : "") +
     ((it.frames || []).length || it.bridge
       ? '<div class="nd-frames">' + framesHtml(it.frames) + (it.bridge ? '<p class="nd-bridge">' + esc(it.bridge) + "</p>" : "") + "</div>"
@@ -719,6 +718,39 @@ function newsDetail(id) {
     "</div></article>";
   $("#modal").hidden = false;
   $("#modal-body").scrollTop = 0; // 前に開いた画面のスクロール位置を引き継がず、題から読ませる
+}
+
+/** 2026-12-20 より前の形: 示唆 (so_what) と3行の要約 */
+function newsOldBodyHtml(it) {
+  return (
+    (it.so_what ? '<p class="nd-key">' + esc(it.so_what) + "</p>" : "") +
+    '<div class="nd-body">' + (it.summary || []).map((x) => "<p>" + esc(x) + "</p>").join("") + "</div>"
+  );
+}
+
+/** 新しい形: 太字のメッセージ、論拠の箇条書き、なぜそうなったか (Why so)、何が言えるか (So what)。
+ *  記事に無く推論で書いたものには印と「この推論を調べる」ボタンを付ける (出典: Thinking の brain/NEWS.md) */
+function newsReasonHtml(it) {
+  const part = (key, label) => {
+    const text = it[key];
+    if (!text) return "";
+    const guess = it[key + "_basis"] === "inference";
+    return (
+      '<div class="nd-wh">' +
+      "<b>" + label + "</b>" + (guess ? '<span class="nd-guess">推論</span>' : "") +
+      "<p>" + esc(text) + "</p>" +
+      (guess
+        ? '<button class="text-btn nd-hyp" data-action="news-hyp" data-id="' + esc(it.id || "") + '" data-k="' + key + '">この推論を調べる</button>'
+        : "") +
+      "</div>"
+    );
+  };
+  return (
+    '<p class="nd-key">' + esc(it.message) + "</p>" +
+    '<ul class="nd-points">' + (it.summary || []).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" +
+    part("why", "なぜそうなったか") +
+    part("implication", "何が言えるか")
+  );
 }
 
 /** 原文の構成 (節ごとの要点)。無い記事 (古い日・本文を読めなかった記事)は何も出さない */
@@ -2634,7 +2666,7 @@ async function exMaterial(k, id) {
   if (k === "news") {
     const it = newsItem(id);
     if (!it) return null;
-    return { kind: k, ref: id, title: it.headline || it.title || "", source: it.source || "", points: [].concat(it.summary || [], it.so_what || []).filter(Boolean) };
+    return { kind: k, ref: id, title: it.headline || it.title || "", source: it.source || "", points: [].concat(it.message || [], it.summary || [], it.so_what || [], it.why || [], it.implication || []).filter(Boolean) };
   }
   if (k === "book") {
     const b = bookById(id);
@@ -3710,6 +3742,21 @@ document.addEventListener("click", async (ev) => {
       "この動きが何を意味するのかを、背景、仕組み、反証を含めて調べてほしい。";
     newsFeedback(it, "deep");
     goResearch(q);
+  }
+  else if (a === "news-hyp") {
+    const it = newsItem(el.dataset.id);
+    const text = it && it[el.dataset.k];
+    if (!text || el.disabled) return;
+    const q =
+      "次の推論が正しいかを調べてほしい。推論: " + text +
+      " (元の記事: " + (it.title || it.headline || "") + " " + (it.primary_url || it.url || "") + ")";
+    if (!confirm("この推論を簡易版で調べますか?数分後に「最近のリサーチ」に結果が出ます。\n\n" + text)) return;
+    el.disabled = true;
+    const payload = { question: q, mode: "quick", origin_question: it.headline || it.title || "", origin_id: it.id || "" };
+    const task = await createTask("research", text.slice(0, 50), payload, { stay: true });
+    // 送れなかったときは端末にためてあり、電波が戻ると送られる。二重に頼まないよう、ボタンは押せないままにする
+    el.textContent = task.queued ? "端末に保存しました" : "依頼しました";
+    if (!task.queued) toast("依頼を受け付けました。数分後に「最近のリサーチ」に結果が出ます。", 5000);
   }
   else if (a === "book-deep") {
     const b = bookById(el.dataset.id);
