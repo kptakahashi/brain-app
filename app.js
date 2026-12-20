@@ -2137,6 +2137,7 @@ ${topic}
 読み込みの報告は不要です。①観察した事象の解像度を上げる短い問い (3-6行)から始めてください。`;
 
 async function renderThink() {
+  renderPractice();
   renderDrillEntry();
   renderExplain();
   let items = [];
@@ -2172,13 +2173,6 @@ const drillTypes = () => (window.DRILL && window.DRILL.types) || {};
 const drillAreas = () => (window.DRILL && window.DRILL.areas) || {};
 /** 正答率を集める単位。論証は型、カードは「逆向きの読み替え」(cond)、確率の問題は領域、手順の問題は手順の領域 */
 const drillStatKey = (q) => (q.kind === "card" ? "cond" : q.kind === "judge" ? q.type : q.kind === "steps" ? "s:" + q.area : q.kind === "calib" ? "a:calib" : "a:" + q.area);
-function drillStatName(k) {
-  const t = drillTypes()[k];
-  if (t) return t.name;
-  const a = drillAreas()[k.slice(2)];
-  if (!a) return k;
-  return k.startsWith("s:") ? `手順で解く (${a.name})` : a.name;
-}
 function dayAdd(n) {
   const d = new Date();
   d.setDate(d.getDate() + n);
@@ -2188,7 +2182,7 @@ const shuf = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0])
 
 async function drillLoad() {
   if (!drill) drill = (await DB.get("drill")) || {};
-  for (const [k, v] of Object.entries({ seen: {}, stats: {}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] })) if (!drill[k]) drill[k] = v;
+  for (const [k, v] of Object.entries({ seen: {}, stats: {}, exDays: {}, marks: {}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] })) if (!drill[k]) drill[k] = v;
   return drill;
 }
 const drillSave = () => DB.set("drill", drill);
@@ -2259,11 +2253,13 @@ function drillMark(q, ok) {
 
 function drillRecord(q, ok, ans) {
   const t = today();
+  const doneBefore = pDone(t);
   const day = drill.days[t] || { n: 0, sc: 0, ok: 0 };
   day.n++;
   if (ok != null) { day.sc++; if (ok) day.ok++; }
   drill.days[t] = day;
   drill.unsynced.push({ d: t, id: q.id, kind: q.kind, ok, ans });
+  practiceCheck(doneBefore);
   drillRun.res.push({ q, ok });
   drillRun.stage = "done";
   drillSave();
@@ -2506,36 +2502,18 @@ function drillFeedbackHtml(q, ok) {
   return "";
 }
 
-function drillSummaryHtml() {
-  const sc = drillRun.res.filter((x) => x.ok != null);
-  const ok = sc.filter((x) => x.ok).length;
-  const miss = sc.filter((x) => !x.ok).map((x) => drillStatName(drillStatKey(x.q)));
-  const missCount = {};
-  for (const m of miss) missCount[m] = (missCount[m] || 0) + 1;
-  return `<p class="dk-verdict">今日の${drillRun.res.length}問が終わりました</p>
-    <p class="dk-right">正誤のある問題${sc.length}問のうち、${ok}問が正解でした。</p>
-    ${miss.length ? `<p class="dk-why">間違えた型と領域: ${esc(Object.entries(missCount).map(([k, n]) => `${k} (${n}問)`).join("、"))}。論証とカードで間違えた問題は、1日後にもう一度出します。</p>` : ""}
-    <button class="primary ex-go" data-action="drill-end">考えるに戻る</button>`;
-}
-
 function drillDraw() {
   const root = $("#drill-body");
   if (!root) return;
   const r = drillRun;
   if (!r) {
-    root.innerHTML = `<p class="dk-why">今日の問題は、考えるタブの「判断の練習」から始めます。</p><button class="primary ex-go" data-action="drill-start">今日の10問を始める</button>`;
-    return;
-  }
-  if (r.i >= r.qs.length) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-    root.innerHTML = drillSummaryHtml();
+    root.innerHTML = `<button class="primary ex-go" data-action="drill-start">練習を始める</button>`;
     return;
   }
   const q = r.qs[r.i];
-  const head = `<div class="dk-head"><span class="dk-kind">${esc(DRILL_KIND[q.kind] || "")}</span><span class="dk-count">${r.i + 1} / ${r.qs.length}</span></div>
-    <div class="dk-bar"><div style="width:${Math.round((r.i / r.qs.length) * 100)}%"></div></div>`;
+  const head = `<div class="dk-head"><span class="dk-kind">${esc(DRILL_KIND[q.kind] || "")}</span><span class="dk-count">${r.i + 1}問目</span></div>`;
   const body = r.stage === "done"
-    ? drillFeedbackHtml(q, r.res[r.res.length - 1].ok) + `<button class="primary ex-go" data-action="drill-next">${r.i + 1 < r.qs.length ? "次の問題へ" : "結果を見る"}</button><button class="text-btn dk-redo" data-action="drill-redo">答え直す</button>`
+    ? drillFeedbackHtml(q, r.res[r.res.length - 1].ok) + `<button class="primary ex-go" data-action="drill-next">次の問題へ</button><button class="text-btn dk-redo" data-action="drill-redo">答え直す</button>`
     : drillQuestionHtml(q);
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = head + `<section class="dk-box">${body}</section>`;
@@ -2641,10 +2619,71 @@ async function drillAction(a, el) {
   }
   if (a === "drill-next") {
     r.i++;
+    // 10問の区切りは無い。出し終えたら、次の問題を選び足す
+    if (r.i >= r.qs.length) r.qs.push(...drillPick().filter((x) => x !== r.qs[r.qs.length - 1]));
     drillPrepare();
     drillDraw();
     window.scrollTo(0, 0);
   }
+}
+
+// ---------------------------------------------------------------- 練習のカレンダー (考えるタブの一番上)
+// 判断の練習で解いた問題の数 (drill.days) と、言語化の練習を始めた回数 (drill.exDays) を、今月のカレンダーに出す。
+// 1日の目標を両方達成した日に色を付け、続いた日数を数える。1週間に1日までは、休んでも続いた日数は切れない
+// (習慣の研究 Lally ほか 2010 で、1日やらない日があっても習慣の身につき方はほとんど変わらなかったため)。
+const PRACTICE_GOAL = { j: 1, e: 1 }; // 1日の目標。判断の練習の問題数と、言語化の練習の回数。続けられるようになったら上げる
+const STREAK_MARKS = [7, 30, 100];
+const pj = (d) => (drill.days[d] ? drill.days[d].n : 0);
+const pe = (d) => drill.exDays[d] || 0;
+const pDone = (d) => pj(d) >= PRACTICE_GOAL.j && pe(d) >= PRACTICE_GOAL.e;
+
+/** 続いた日数。今日がまだ達成していなければ昨日から数える。休んだ日は数に入れず、休みが7日以内に2回あったら切れる */
+function practiceStreak() {
+  let n = 0, lastMiss = null;
+  for (let k = pDone(today()) ? 0 : 1; k < 3650; k++) {
+    const d = dayAdd(-k);
+    if (pDone(d)) { n++; continue; }
+    if (lastMiss != null && k - lastMiss < 7) break;
+    lastMiss = k;
+  }
+  return n;
+}
+
+/** 練習の数が増えたあとに呼ぶ。目標の達成、続いた日数の記念、1日の最高記録を知らせる */
+function practiceCheck(doneBefore) {
+  const t = today(), msgs = [];
+  if (!doneBefore && pDone(t)) {
+    const s = practiceStreak();
+    msgs.push(`今日の目標を達成しました。${s}日続いています。`);
+    for (const k of STREAK_MARKS) if (s >= k && !drill.marks[k]) { drill.marks[k] = t; msgs.push(`${k}日続きました。カレンダーに印を付けました。`); }
+  }
+  if (pj(t) > (drill.best || 0)) {
+    if (drill.best && drill.bestDay !== t) msgs.push(`1日に解いた問題の数が、これまでで一番多くなりました (${pj(t)}問)。`);
+    drill.best = pj(t);
+    drill.bestDay = t;
+  }
+  drillSave();
+  if (msgs.length) toast(msgs.join(""), 5000);
+}
+
+async function renderPractice() {
+  const root = $("#practice-cal");
+  if (!root) return;
+  await drillLoad();
+  const t = today(), [y, m] = t.split("-").map(Number);
+  const pad = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
+  const cells = Array.from({ length: pad }, () => `<div class="cal-c cal-x"></div>`);
+  for (let d = 1; d <= last; d++) {
+    const ds = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const j = pj(ds), e = pe(ds);
+    cells.push(`<div class="cal-c${pDone(ds) ? " done" : ""}${ds === t ? " today" : ""}"><b>${d}</b><span>${j ? `判${j}` : ""}</span><span>${e ? `言${e}` : ""}</span></div>`);
+  }
+  const marks = STREAK_MARKS.filter((k) => drill.marks[k]).map((k) => `<span class="cal-badge">${k}日</span>`).join("");
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は数値と固定文字だけ
+  root.innerHTML = `<section class="cal">
+    <div class="help-row cal-top"><span class="cal-mon">${m}月</span><span class="cal-streak">${practiceStreak()}日続いています</span>${marks}<button class="help-q" data-action="help" aria-label="カレンダーの説明を見る" aria-expanded="false">?</button></div>
+    <p class="help-text" hidden>「判」は判断の練習で解いた問題の数、「言」は言語化の練習をした回数です。両方を${PRACTICE_GOAL.j}回ずつした日に色が付きます。1週間に1日までは、休んでも続いた日数は切れません。7日、30日、100日続くと印が付きます。</p>
+    <div class="cal-g">${"日月火水木金土".split("").map((w) => `<i>${w}</i>`).join("")}${cells.join("")}</div></section>`;
 }
 
 /** 見出しと「?」の印。説明は、印を押したときだけ出す (画面には、本人がすることだけを書く) */
@@ -2656,7 +2695,6 @@ async function renderDrillEntry() {
   const root = $("#drill-entry");
   if (!root) return;
   await drillLoad();
-  const day = drill.days[today()];
   const cell = (st) => (st && st.n ? `${st.n}問中${st.ok}問 (${Math.round((st.ok / st.n) * 100)}%)` : "まだ解いていません");
   const rows = Object.entries(drillTypes())
     .map(([k, t]) => `<tr><th>${esc(t.name)}</th><td>${cell(drill.stats[k])}</td></tr>`)
@@ -2671,9 +2709,8 @@ async function renderDrillEntry() {
     })
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  root.innerHTML = `<section class="ex-today dk-entry">${helpHead("判断の練習", "論理の型、バイアス、確率を、1日10問で練習します。最初の2問は、確率と論理の計算問題です。答えたあとに、使う考え方、解き方、間違いやすい点、応用を読みます。解説で分からないところは、Claude に聞けます。")}
-    ${day ? `<p class="ex-today-q">今日は${day.n}問を解き、正誤のある問題${day.sc}問のうち${day.ok}問が正解でした。</p>` : ""}
-    <button class="primary ex-go" data-action="drill-start">${day ? "もう10問解く" : "今日の10問を始める"}</button>
+  root.innerHTML = `<section class="ex-today dk-entry">${helpHead("判断の練習", "論理の型、バイアス、確率の問題を、やめるまで出します。「考えるに戻る」でいつでもやめられます。最初の2問は、確率と論理の計算問題です。答えたあとに、使う考え方、解き方、間違いやすい点、応用を読みます。解説で分からないところは、Claude に聞けます。")}
+    <button class="primary ex-go" data-action="drill-start">練習を始める</button>
     <details class="dk-stats"><summary>型と領域ごとの正答率 (これまでの合計)</summary><table>${rows}${more}</table>
     ${drill.calib.length ? `<p class="dk-why">確信の度合い: ${esc(drillCalibStats())}</p>` : ""}</details></section>`;
 }
@@ -2795,6 +2832,11 @@ async function exStart(k, id) {
   explainOpen.unshift({ id: pid, kind: m.kind, ref: m.ref, title: m.title, points: m.points, started: today() });
   explainOpen = explainOpen.slice(0, 20);
   await DB.set("explainOpen", explainOpen);
+  await drillLoad();
+  const doneBefore = pDone(today());
+  drill.exDays[today()] = (drill.exDays[today()] || 0) + 1;
+  practiceCheck(doneBefore);
+  renderPractice();
   // 先にコピーする (ChatGPT が開くと、この画面からはコピーできなくなる)。URL で文が入らなかったときは貼り付けて送る
   let copied = true;
   try { await navigator.clipboard.writeText(text); } catch { copied = false; }
@@ -3941,7 +3983,11 @@ document.addEventListener("click", async (ev) => {
     $("#research-results").scrollIntoView({ block: "start", behavior: "smooth" });
   }
   else if (a === "goto") { switchView(el.dataset.view); window.scrollTo(0, 0); }
-  else if (a === "sub-back") { switchView(VIEW_PARENT[view] || "news"); window.scrollTo(0, 0); }
+  else if (a === "sub-back") {
+    if (view === "drill" && drillRun) { drillRun = null; drillFlush(); }
+    switchView(VIEW_PARENT[view] || "news");
+    window.scrollTo(0, 0);
+  }
 
   else if (a === "cancel-task") {
     if (!confirm(`この依頼を取り消しますか?\n\n${el.dataset.name}`)) return;
