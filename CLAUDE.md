@@ -19,7 +19,7 @@ npm run lint                          # 完了と言う前に通す
 - main に入ったものが GitHub Pages(main の / root)でそのまま公開される。main に保護は無いので、変更は PR にし、diff を読んでからマージする。出典: Thinking#0008
 - 端末では sw.js がファイルを抱えていて、画面のファイル(index.html 以外)はキャッシュ優先で返す。なので画面のファイルを変えたら sw.js の `VERSION` を 1 上げる。上げないと新しい Service Worker が入らず、変更が端末に届かない(sw.js 冒頭の注記と fetch の末尾)
 - `?v=` は index.html の 4 か所(style.css・gh.js・drill.js・app.js)と sw.js の `FILES` の 4 か所を同じ数にする。sw.js は `?v=` まで含めて照合するので、ずれると電波の無いときに起動できない
-- `VERSION` と `?v=` は別の番号(今は v85 と 72)。画面のファイルを変えたら両方を 1 上げる。Pages は `cache-control: max-age=600` を返すので、`?v=` が同じままだと新しい Service Worker がブラウザの手元の古いファイルを抱えることがある
+- `VERSION` と `?v=` は別の番号(今は v86 と 73)。画面のファイルを変えたら両方を 1 上げる。Pages は `cache-control: max-age=600` を返すので、`?v=` が同じままだと新しい Service Worker がブラウザの手元の古いファイルを抱えることがある
 
 ## コードから読み取れない決めごと
 
