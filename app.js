@@ -711,8 +711,11 @@ function newsDetail(id) {
         "</details>"
       : "") +
     '<div class="nd-actions">' +
-    '<button class="ghost" data-action="news-deep" data-id="' + esc(it.id || "") + '">リサーチする</button>' +
+    '<button class="ghost" data-action="news-deep" data-id="' + esc(it.id || "") + '" aria-expanded="false">リサーチする</button>' +
     '<button class="primary" data-action="ex-start" data-k="news" data-id="' + esc(it.id || "") + '">説明の練習</button>' +
+    "</div>" +
+    '<div class="nd-rs" hidden>' +
+    NEWS_RS_CHOICES.map(([k, label]) => '<button class="ghost" data-action="news-rs" data-k="' + k + '" data-id="' + esc(it.id || "") + '">' + label + "</button>").join("") +
     "</div>" +
     '<div class="nd-links">' +
     (safeUrl(url) ? '<a href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">元の記事を開く</a>' : "") +
@@ -730,29 +733,60 @@ function newsOldBodyHtml(it) {
   );
 }
 
-/** 新しい形: 太字のメッセージ、論拠の箇条書き、なぜそうなったか (Why so)、何が言えるか (So what)。
- *  記事に無く推論で書いたものには印と「この推論を調べる」ボタンを付ける (出典: Thinking の brain/NEWS.md) */
+/** 新しい形: 太字のメッセージと論拠の箇条書き (記事の事実) の下に、記事に無い推論を出す。
+ *  why = なぜ起きたかの推論 (記事に理由があれば空)、hypotheses = ここから言えることの仮説 (出典: Thinking の brain/NEWS.md)。
+ *  2026-12-20 の途中の形 (implication と *_basis) も読めるようにしておく */
 function newsReasonHtml(it) {
-  const part = (key, label) => {
-    const text = it[key];
-    if (!text) return "";
-    const guess = it[key + "_basis"] === "inference";
-    return (
-      '<div class="nd-wh">' +
-      "<b>" + label + "</b>" + (guess ? '<span class="nd-guess">推論</span>' : "") +
-      "<p>" + esc(text) + "</p>" +
-      (guess
-        ? '<button class="text-btn nd-hyp" data-action="news-hyp" data-id="' + esc(it.id || "") + '" data-k="' + key + '">この推論を調べる</button>'
-        : "") +
-      "</div>"
-    );
-  };
+  const id = esc(it.id || "");
+  const box = (label, badge, body) =>
+    '<div class="nd-wh"><b>' + label + '</b><span class="nd-guess">' + badge + "</span>" + body + "</div>";
+  const hyps = (Array.isArray(it.hypotheses) ? it.hypotheses : []).filter((h) => h && h.claim);
+  const hypHtml = hyps
+    .map(
+      (h, i) =>
+        '<div class="nd-hypo">' +
+        "<p>" + esc(h.claim) + "</p>" +
+        (h.reasons ? '<p class="nd-hypo-sub"><b>根拠</b>' + esc(h.reasons) + "</p>" : "") +
+        (h.refuted_if ? '<p class="nd-hypo-sub"><b>外れる条件</b>' + esc(h.refuted_if) + "</p>" : "") +
+        '<button class="text-btn nd-hyp" data-action="news-rs" data-k="hyp" data-i="' + i + '" data-id="' + id + '">この仮説を調べる</button>' +
+        "</div>"
+    )
+    .join("");
   return (
     '<p class="nd-key">' + esc(it.message) + "</p>" +
     '<ul class="nd-points">' + (it.summary || []).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" +
-    part("why", "なぜそうなったか") +
-    part("implication", "何が言えるか")
+    (it.why ? box("なぜ起きたか", it.why_basis === "article" ? "記事" : "推論", "<p>" + esc(it.why) + "</p>") : "") +
+    (hypHtml ? box("ここから言えること", "仮説", hypHtml) : "") +
+    (!hypHtml && it.implication ? box("ここから言えること", it.implication_basis === "article" ? "記事" : "推論", "<p>" + esc(it.implication) + "</p>") : "")
   );
+}
+
+/** 「リサーチする」で選べる調べ方。押すと、問いを調べる画面の入力欄に入れる (送る前に書き直せる) */
+const NEWS_RS_CHOICES = [
+  ["why", "なぜ起きたかを調べる"],
+  ["hyp", "ここから言えることを調べる"],
+  ["detail", "記事の中身をくわしく調べる"],
+  ["free", "自分で問いを書く"],
+];
+
+function newsResearchQuestion(it, kind, index) {
+  const src = "「" + (it.headline || it.title || "") + "」(出典: " + (it.source || "") + " " + (it.primary_url || it.url || "") + ")";
+  const hyps = (Array.isArray(it.hypotheses) ? it.hypotheses : []).filter((h) => h && h.claim);
+  if (kind === "why")
+    return src + "について、なぜ起きたのかを調べてほしい。背景、当事者の意図と目的、きっかけになった出来事を、事実と推測を分けて示してほしい。" +
+      (it.why ? "いまの推論: " + it.why : "");
+  if (kind === "hyp" && index != null && hyps[index]) {
+    const h = hyps[index];
+    return "次の仮説が正しいかを調べてほしい。仮説: " + h.claim +
+      (h.reasons ? " 根拠: " + h.reasons : "") + (h.refuted_if ? " 外れる条件: " + h.refuted_if : "") +
+      " 元の記事: " + src + "。当たる証拠と外れる証拠の両方を示してほしい。";
+  }
+  if (kind === "hyp")
+    return src + "から何が言えるかを調べてほしい。ほかの業界や分野にも当てはまるか、次に誰が何をしそうかを、似た前例と反証を含めて示してほしい。" +
+      (hyps.length ? "いまの仮説: " + hyps.map((h) => h.claim).join(" / ") : it.implication ? "いまの推論: " + it.implication : "");
+  if (kind === "detail")
+    return src + "の中身をくわしく調べてほしい。何が発表されたか、数字と条件、関係者の反応を示してほしい。";
+  return src + "について、";
 }
 
 /** 原文の構成 (節ごとの要点)。無い記事 (古い日・本文を読めなかった記事)は何も出さない */
@@ -3737,28 +3771,17 @@ document.addEventListener("click", async (ev) => {
   else if (a === "news-detail") { newsDetail(el.dataset.id); }
   else if (a === "rs-pick") setRsPick(el.dataset.mode);
   else if (a === "news-deep") {
+    // 調べ方を選ぶ欄を開く・閉じる
+    const menu = el.closest(".nd").querySelector(".nd-rs");
+    menu.hidden = !menu.hidden;
+    el.setAttribute("aria-expanded", String(!menu.hidden));
+    if (!menu.hidden) menu.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  else if (a === "news-rs") {
     const it = newsItem(el.dataset.id);
     if (!it) return;
-    const q =
-      it.title + "(出典: " + (it.source || "") + " " + (it.primary_url || it.url || "") + ")。" +
-      "この動きが何を意味するのかを、背景、仕組み、反証を含めて調べてほしい。";
     newsFeedback(it, "deep");
-    goResearch(q);
-  }
-  else if (a === "news-hyp") {
-    const it = newsItem(el.dataset.id);
-    const text = it && it[el.dataset.k];
-    if (!text || el.disabled) return;
-    const q =
-      "次の推論が正しいかを調べてほしい。推論: " + text +
-      " (元の記事: " + (it.title || it.headline || "") + " " + (it.primary_url || it.url || "") + ")";
-    if (!confirm("この推論を簡易版で調べますか?数分後に「最近のリサーチ」に結果が出ます。\n\n" + text)) return;
-    el.disabled = true;
-    const payload = { question: q, mode: "quick", origin_question: it.headline || it.title || "", origin_id: it.id || "" };
-    const task = await createTask("research", text.slice(0, 50), payload, { stay: true });
-    // 送れなかったときは端末にためてあり、電波が戻ると送られる。二重に頼まないよう、ボタンは押せないままにする
-    el.textContent = task.queued ? "端末に保存しました" : "依頼しました";
-    if (!task.queued) toast("依頼を受け付けました。数分後に「最近のリサーチ」に結果が出ます。", 5000);
+    goResearch(newsResearchQuestion(it, el.dataset.k, el.dataset.i == null ? null : Number(el.dataset.i)));
   }
   else if (a === "book-deep") {
     const b = bookById(el.dataset.id);
