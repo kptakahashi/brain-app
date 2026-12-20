@@ -431,6 +431,7 @@ async function createTask(type, title, payload, opts = {}) {
     message: `brain: 依頼 ${type} — ${title}`.slice(0, 70),
   });
   if (ok) loadTaskState();
+  else task.queued = true; // 送れず端末にためた (queueOrRun が知らせ済み)
   if (ok && opts.stay) return task;
   if (ok) {
     switchView("explore");
@@ -1730,6 +1731,7 @@ function wireViewerFrame(fr) {
   const doc = fr.contentDocument;
   if (!doc) return;
   answerFirst(doc);
+  addFollowUpButtons(doc);
   for (const a of doc.querySelectorAll("a[href]")) {
     if (!a.getAttribute("href").startsWith("#")) {
       a.target = "_blank";
@@ -1795,6 +1797,52 @@ function answerFirst(doc) {
   if (det.children.length <= 1) return;
   sum.textContent = count ? `調査方法と出典 (${count}件)` : "調査方法と出典";
   h1.parentElement.appendChild(det);
+}
+
+/** 「もっと知るなら」の問いごとに「調べる」ボタンを付ける。
+ *  押すと、その問いで簡易版の依頼を積む。元の調査の問いは payload.origin_question に残す。
+ *  結果を読み続けられるよう、全画面の表示は閉じない */
+function addFollowUpButtons(doc) {
+  const b = doc.body;
+  if (!b || b.dataset.fu) return;
+  b.dataset.fu = "1";
+  const items = [];
+  for (const h of doc.querySelectorAll("h2, h3")) {
+    if (h.textContent.trim() !== "もっと知るなら") continue;
+    for (let x = h.nextElementSibling; x && !/^H[1-6]$/.test(x.tagName); x = x.nextElementSibling) {
+      items.push(...(x.tagName === "LI" ? [x] : x.querySelectorAll("li")));
+    }
+  }
+  if (!items.length) return;
+  const st = doc.createElement("style");
+  st.textContent = `
+    li.fu-item { margin-bottom: 10px; }
+    button.fu-go { display: inline-flex; align-items: center; min-height: 36px; margin: 4px 0 0 8px; padding: 0 14px;
+      border: 1px solid #b45309; border-radius: 999px; background: #fff; color: #b45309; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+    button.fu-go:disabled { border-color: #d0d0d6; color: #6e7076; cursor: default; }`;
+  doc.head.appendChild(st);
+  const origin = rsQuestion(rvDoc);
+  const originId = (rvDoc && rvDoc.id) || "";
+  for (const li of items) {
+    const q = li.textContent.replace(/\s+/g, " ").trim();
+    if (!q) continue;
+    li.classList.add("fu-item");
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "fu-go";
+    btn.textContent = "調べる";
+    btn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      if (!confirm("この問いを簡易版で調べますか?数分後に「最近のリサーチ」に結果が出ます。\n\n" + q)) return;
+      btn.disabled = true;
+      const payload = { question: q, mode: "quick", origin_question: origin, origin_id: originId };
+      const task = await createTask("research", q.slice(0, 50), payload, { stay: true });
+      // 送れなかったときは端末にためてあり、電波が戻ると送られる。二重に頼まないよう、ボタンは押せないままにする
+      btn.textContent = task.queued ? "端末に保存しました" : "依頼しました";
+      if (!task.queued) toast("依頼を受け付けました。数分後に「最近のリサーチ」に結果が出ます。", 5000);
+    });
+    li.appendChild(btn);
+  }
 }
 
 function closeViewer() {
