@@ -2754,7 +2754,7 @@ async function renderExplain() {
   if (view === "think") drawExplain();
 }
 
-// ---- 今日の1問: 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む。「思考のフレームから選ぶ」で引き出しのフレームを自分で選ぶ
+// ---- 言語化の練習 (今日の1問): 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む。「思考のフレームから選ぶ」で引き出しのフレームを自分で選ぶ
 let exTodayShift = 0;
 let exPicked = null; // 自分で選んだフレーム { k, id, title, label }
 let exPool = [];
@@ -2797,7 +2797,7 @@ function drawExplain() {
   if (how && !localStorage.getItem("exHowtoSeen")) { how.open = true; localStorage.setItem("exHowtoSeen", "1"); }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-today").innerHTML = t
-    ? `<section class="ex-today"><h2 class="ex-today-h">今日の1問</h2>
+    ? `<section class="ex-today"><h2 class="ex-today-h">言語化の練習</h2>
       <p class="ex-today-src">${t === exPicked ? "選んだフレームです。" : esc(t.label) + "から出題しています。"}</p>
       <p class="ex-today-t">${esc(t.title)}</p>
       <p class="ex-today-q">この題材を見ずに、1分で説明してください。</p>
@@ -2835,7 +2835,7 @@ function drawExplain() {
   $("#ex-list").innerHTML = open + (pend ? `<h3 class="ex-h">評価を待っている練習</h3>${pend}` : "") + done;
 }
 
-/** 引き出しのフレームを、引き出し→箱の順に名前だけ並べる。押すと今日の1問になる */
+/** 引き出しのフレームを、引き出し→箱の順に名前だけ並べる。押すと言語化の練習の題材になる */
 async function exPickOpen() {
   if (!drawerData) drawerData = await DB.get("drawerData");
   if (!drawerData) {

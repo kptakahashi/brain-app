@@ -696,7 +696,7 @@ button.kn-owned-row { width: 100%; text-align: left; background: none; border: 0
 .md-fig-wait, .md-fig-miss { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-3); padding: 14px; border: 1px dashed var(--border-strong); border-radius: 8px; }
 .md-fold { margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 .md-fold summary { cursor: pointer; font-weight: 700; color: var(--text-2, inherit); }
-/* 考える: 今日の1問を最上部に、練習中の題材は1行ずつの一覧にする (デザインレビュー①⑤) */
+/* 考える: 言語化の練習 (今日の1問) を上に、練習中の題材は1行ずつの一覧にする (デザインレビュー①⑤) */
 .ex-today { padding: 18px 16px 8px; margin-bottom: 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
 .ex-today-h { margin: 0; font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
 .ex-today-src { margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); }
