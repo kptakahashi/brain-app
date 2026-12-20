@@ -1118,6 +1118,28 @@ function ownedListHtml(own) {
     )}</span></button>`)
     .join("") || '<div class="kn-owned-row"><span class="kn-owned-m">該当する本はありません</span></div>';
 }
+/** 手元にある本 o に当たる、Vault の本のノート (70_事例/書籍/ の下) のパスを返す。見つからなければ null。
+ *  ノートの名前は「書名-著者」か「『書名』…」。書名が同じか、片方がもう片方を含めば同じ本とみなす。
+ *  書名で見つからず、著者の本が手元にもノートにも1冊ずつしか無いときは、著者で当てる (原題と邦題が違う本のため) */
+function matchBookNote(o, paths, owned) {
+  const tk = bookKey(o.title), ak = bookKey(o.author);
+  const notes = paths.map((p) => {
+    const n = p.split("/").pop().replace(/\.md$/, "");
+    const m = n.match(/^『(.+?)』(.*)$/);
+    const i = n.lastIndexOf("-");
+    const [t, a] = m ? [m[1], m[2]] : i > 0 ? [n.slice(0, i), n.slice(i + 1)] : [n, ""];
+    return { p, t: bookKey(t), a: bookKey(a) };
+  });
+  const same = notes.find((x) => x.t === tk);
+  if (same) return same.p;
+  const near = (x) => Math.min(x.t.length, tk.length) >= 4 && (x.t.includes(tk) || tk.includes(x.t));
+  const hit = notes.find(near);
+  if (hit) return hit.p;
+  if (!ak) return null;
+  const byA = notes.filter((x) => x.a && ak.includes(x.a));
+  const mine = owned.filter((b) => bookKey(b.author) === ak);
+  return byA.length === 1 && mine.length === 1 ? byA[0].p : null;
+}
 document.addEventListener("input", (e) => {
   if (e.target.id !== "owned-q") return;
   ownedFilter = e.target.value;
@@ -4068,8 +4090,17 @@ document.addEventListener("click", async (ev) => {
     $("#modal-title").textContent = "手元にある本";
     $("#modal-body").innerHTML = `<div class="kn-detail"><h3 class="kn-d-title">${esc(o.title)}</h3>
       <div class="kn-d-meta">${esc([o.author, o.format === "kindle" ? "Kindle" : o.source === "amazon" ? "紙の本" : "本棚の写真から", o.bought && o.bought + "年に購入"].filter(Boolean).join(" · "))}</div>
-      <div class="btn-row"><button class="primary" data-action="ex-start" data-k="owned" data-id="${esc(o.title)}">説明の練習</button></div></div>`;
+      <div class="btn-row" id="owned-btns"><button class="primary" data-action="ex-start" data-k="owned" data-id="${esc(o.title)}">説明の練習</button></div></div>`;
     $("#modal").hidden = false;
+    // 要約とハイライトを書いた本のノートが Vault にあれば、開くボタンを先頭に足す。一覧を読めなければ足さない
+    const idx = await loadNoteIndex();
+    const paths = idx ? Object.values(idx).filter((x) => x.includes("/70_事例/書籍/") && !x.includes("/読書感想/") && !x.endsWith("/_INDEX.md")) : [];
+    const path = matchBookNote(o, paths, bookOwned || []);
+    const row = $("#owned-btns");
+    if (path && row && !$("#modal").hidden) {
+      row.querySelector(".primary").className = "ghost";
+      row.insertAdjacentHTML("afterbegin", `<button class="primary" data-action="open-note" data-path="${esc(path)}">本のノートを読む</button>`);
+    }
   }
   else if (a === "ex-send") exSend(el.dataset.id);
   else if (a === "ex-open") exOpen(el.dataset.path);
