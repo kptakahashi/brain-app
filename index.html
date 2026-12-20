@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
 
@@ -198,36 +198,9 @@
     <div id="playlist" class="cards"></div>
   </section>
 
-  <!-- ============ 鍛える ============ -->
-  <section id="view-train" class="view" hidden>
-    <button class="sub-back" data-action="sub-back">← 考えるに戻る</button>
-    <div id="train-home">
-      <div id="train-stats" class="stat-row"></div>
-      <div class="btn-row">
-        <button class="primary" data-action="train-start" id="btn-train-start">今日の練習を始める</button>
-      </div>
-      <div class="row-between">
-        <h2>カード</h2>
-        <button class="text-btn" data-action="task-cards">＋ カードの追加を依頼</button>
-      </div>
-      <div id="train-info" class="cards"></div>
-    </div>
-
-    <div id="train-session" hidden>
-      <div class="session-head">
-        <button class="icon-btn" data-action="train-quit"><svg><use href="#i-back"/></svg></button>
-        <div id="train-progress" class="progress"><div id="train-progress-bar"></div></div>
-        <span id="train-count" class="count"></span>
-      </div>
-      <div id="train-card" class="quiz-card"></div>
-      <div id="train-actions" class="grade-row"></div>
-    </div>
-  </section>
-
   <!-- ============ 対話 ============ -->
   <section id="view-think" class="view" hidden>
     <div id="ex-today"></div>
-    <button class="ex-train" data-action="goto" data-view="train"><span>フレームの練習</span><span id="train-badge" class="nav-badge inline" hidden></span><span class="ex-chev" aria-hidden="true">›</span></button>
     <details id="ex-howto" class="ex-howto"><summary>練習の進め方</summary>
       <ol>
         <li>「練習を始める」を押すと、ChatGPT が開きます。ニュース・特異点・本・引き出し・調べた結果・聴いた音声の各画面にある「説明の練習」からも始められます。</li>
@@ -262,7 +235,7 @@
   <button data-view="news" class="active"><svg><use href="#i-globe"/></svg>知る<span id="news-badge" class="nav-badge" hidden></span></button>
   <button data-view="explore"><svg><use href="#i-scope"/></svg>調べる</button>
   <button data-view="drawer"><svg><use href="#i-drawer"/></svg>引き出し</button>
-  <button data-view="think"><svg><use href="#i-chat"/></svg>考える<span id="think-badge" class="nav-badge" hidden></span></button>
+  <button data-view="think"><svg><use href="#i-chat"/></svg>考える</button>
 </nav>
 
 <div id="modal" class="modal" hidden>
@@ -287,7 +260,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="gh.js?v=54"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>
