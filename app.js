@@ -2307,9 +2307,9 @@ function drillAnchorStats() {
   const hi = drill.anchors.filter((a) => a.hi), lo = drill.anchors.filter((a) => !a.hi);
   const g = (arr) => Math.exp(arr.reduce((s, a) => s + Math.log(Math.max(a.est, 1e-6) / a.truth), 0) / arr.length);
   if (hi.length < 2 || lo.length < 2) {
-    return `高い数字と低い数字を、それぞれ2問以上見積もると、見積もりが最初の数字にどれだけ引っ張られたかを出します。今は高い数字が${hi.length}問、低い数字が${lo.length}問です。`;
+    return `高い数字と低い数字を、それぞれ2問以上見積もると、見積もりが最初に見た数字にどれだけ近づいたかを出します。今は高い数字が${hi.length}問、低い数字が${lo.length}問です。`;
   }
-  return `これまでの見積もり${hi.length + lo.length}問のうち、高い数字を見た${hi.length}問では、見積もりは正解の平均${g(hi).toFixed(2)}倍でした。低い数字を見た${lo.length}問では、平均${g(lo).toFixed(2)}倍でした。2つの倍率の差が大きいほど、最初に見た数字に見積もりが引っ張られています。`;
+  return `これまでの見積もり${hi.length + lo.length}問のうち、高い数字を見た${hi.length}問では、見積もりは正解の平均${g(hi).toFixed(2)}倍でした。低い数字を見た${lo.length}問では、平均${g(lo).toFixed(2)}倍でした。2つの倍率の差が大きいほど、見積もりは最初に見た数字に近づいています。`;
 }
 
 /** 確信の度合いごとに、付けた確率と当たった割合を並べる */
@@ -2337,10 +2337,10 @@ function drillStepsHtml(q) {
       if (k < from || k < r.si) {
         const mine = k >= from ? r.sres[k - from] : null;
         const mark = mine == null ? `<span class="dk-step-ex">お手本</span>` : mine === st.answer ? `<span class="dk-step-ok">正解</span>` : `<span class="dk-step-ng">あなたの答え: ${esc(st.options[mine])}</span>`;
-        return `<div class="dk-step"><p class="dk-step-h">${esc(labels[k])}${mark}</p><p class="dk-step-a">${esc(st.options[st.answer])}</p><p class="dk-step-n">${esc(st.note)}</p></div>`;
+        return `<div class="dk-step"><p class="dk-step-h">${esc(st.h || labels[k])}${mark}</p><p class="dk-step-a">${esc(st.options[st.answer])}</p><p class="dk-step-n">${esc(st.note)}</p></div>`;
       }
       if (k === r.si && r.stage !== "done") {
-        return `<div class="dk-step now"><p class="dk-step-h">${esc(labels[k])}</p><div class="dk-opts">${r.order[k]
+        return `<div class="dk-step now"><p class="dk-step-h">${esc(st.h || labels[k])}</p><div class="dk-opts">${r.order[k]
           .map((i) => `<button class="dk-opt" data-action="drill-step" data-i="${i}">${esc(st.options[i])}</button>`)
           .join("")}</div></div>`;
       }
@@ -2447,7 +2447,7 @@ function drillFeedbackHtml(q, ok) {
     const a = drill.anchors[drill.anchors.length - 1];
     return `<p class="dk-verdict">記録しました</p><p class="dk-text">${esc(q.q)}</p>
       <p class="dk-right">正解: ${esc(String(q.truth))} ${esc(q.unit)}。あなたの見積もり: ${esc(String(a.est))} ${esc(q.unit)}。</p>
-      <p class="dk-why">最初に見せた ${esc(String(a.anchor))} ${esc(q.unit)} は、正解の${a.hi ? "約3倍" : "約3分の1"}にした数字です。高い数字と低い数字を交互に見せて、見積もりがどちらに動くかを回を重ねて測ります。</p>
+      <p class="dk-why">最初に見せた ${esc(String(a.anchor))} ${esc(q.unit)} は、正解の${a.hi ? "約3倍" : "約3分の1"}にした数字です。高い数字と低い数字を交互に見せて、見積もりが見せた数字の側にずれるかを、回を重ねて測ります。</p>
       <p class="dk-why">${esc(drillAnchorStats())}</p>`;
   }
   if (q.kind === "frame") {
@@ -2788,7 +2788,7 @@ async function renderExplain() {
   if (view === "think") drawExplain();
 }
 
-// ---- 今日の1問: 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む。「思考のフレームから選ぶ」で引き出しのフレームを自分で選ぶ
+// ---- 言語化の練習 (今日の1問): 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む。「思考のフレームから選ぶ」で引き出しのフレームを自分で選ぶ
 let exTodayShift = 0;
 let exPicked = null; // 自分で選んだフレーム { k, id, title, label }
 let exPool = [];
@@ -2831,7 +2831,7 @@ function drawExplain() {
   if (how && !localStorage.getItem("exHowtoSeen")) { how.open = true; localStorage.setItem("exHowtoSeen", "1"); }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-today").innerHTML = t
-    ? `<section class="ex-today"><h2 class="ex-today-h">今日の1問</h2>
+    ? `<section class="ex-today"><h2 class="ex-today-h">言語化の練習</h2>
       <p class="ex-today-src">${t === exPicked ? "選んだフレームです。" : esc(t.label) + "から出題しています。"}</p>
       <p class="ex-today-t">${esc(t.title)}</p>
       <p class="ex-today-q">この題材を見ずに、1分で説明してください。</p>
@@ -2869,7 +2869,7 @@ function drawExplain() {
   $("#ex-list").innerHTML = open + (pend ? `<h3 class="ex-h">評価を待っている練習</h3>${pend}` : "") + done;
 }
 
-/** 引き出しのフレームを、引き出し→箱の順に名前だけ並べる。押すと今日の1問になる */
+/** 引き出しのフレームを、引き出し→箱の順に名前だけ並べる。押すと言語化の練習の題材になる */
 async function exPickOpen() {
   if (!drawerData) drawerData = await DB.get("drawerData");
   if (!drawerData) {
