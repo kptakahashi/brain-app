@@ -769,6 +769,10 @@ button.small { min-height: 44px; }
 .nd-wh p { margin: 4px 0 0; font-size: 15px; line-height: 1.75; }
 .nd-guess { margin-left: 8px; padding: 1px 8px; border: 1px solid #b0a99e; border-radius: 10px; font-size: 11px; color: #5c564d; }
 .nd-hyp { margin-top: 6px; min-height: 36px; }
+.nd-hypo + .nd-hypo { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2ddd4; }
+.nd-hypo-sub { font-size: 14px !important; color: #5c564d; }
+.nd-hypo-sub b { margin-right: 8px; font-size: 12px; }
+.nd-rs { display: flex; flex-direction: column; gap: 8px; margin-top: var(--gap-2, 8px); }
 .nd-sub { margin-top: var(--gap-4); font-size: 14.5px; line-height: 1.75; }
 .nd-sub b { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
 .nd-sub p { margin: 0; }
