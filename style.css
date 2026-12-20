@@ -806,6 +806,8 @@ button.small { min-height: 44px; }
 .np-head { font-weight: 600; }
 .np-by { font-size: 13px; font-weight: 500; color: #736d64; }
 .np-flag { margin-left: 0; }
+.np-new { flex: none; font-size: 10.5px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 7px; }
+.np-more { display: block; width: 100%; min-height: 48px; margin-top: 18px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .np-sec { border-bottom: 1px solid #e2d6c0; }
 .kn-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kn-rec { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--brass); background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }

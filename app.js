@@ -497,20 +497,34 @@ let newsDay = null;       // null=latest.json、"YYYY-MM-DD"=その日
 let newsDays = null;      // brain/news にある日付の一覧 (降順)
 
 const NEWS_SEEN_KEY = "brain.news.lastSeen";
+const NEWS_READ_KEY = "brain.news.read"; // 開いた記事の id。端末ごとに持つ
+const NEWS_READ_MAX = 3000;
+const NEWS_SHOW = 30; // 一覧に最初に出す件数。残りは「残り N 件を見る」で開く
+const NEWS_STALE_MS = 10 * 60 * 1000; // AI の記事は日中も1時間ごとに足されるので、10分たったら読み直す
+let newsLoadedAt = 0;
+let newsShowAll = false;
+
+/** その日のデータの版。日付と、日中に足した記事のいちばん新しい時刻 (added_at) を並べたもの */
+function newsStamp(d) {
+  const added = (d.items || []).map((x) => x.added_at || "").sort().pop() || "";
+  return d.date + (added ? " " + added : "");
+}
 
 async function loadNews(force) {
-  if (newsData && !force) return newsData;
+  if (newsData && !force && Date.now() - newsLoadedAt < NEWS_STALE_MS) return newsData;
   const path = newsDay ? P.newsDir + "/" + newsDay + ".json" : P.newsLatest;
   const { data } = await GH.getJSON(path, null);
+  if (!newsData || !data || newsData.date !== data.date) newsShowAll = false;
   newsData = data;
-  if (data && data.date) {
-    try { localStorage.setItem(NEWS_SEEN_KEY, data.date); } catch {}
+  newsLoadedAt = Date.now();
+  if (data && data.date && !newsDay) {
+    try { localStorage.setItem(NEWS_SEEN_KEY, newsStamp(data)); } catch {}
     const b = $("#news-badge"); if (b) b.hidden = true;
   }
   return data;
 }
 
-/** まだ開いていない日のニュースがあればバッジを出す */
+/** まだ開いていない日のニュースか、開いたあとに足された記事があればバッジを出す */
 async function checkNewsBadge() {
   try {
     const { data } = await GH.getJSON(P.newsLatest, null);
@@ -518,8 +532,25 @@ async function checkNewsBadge() {
     let seen = null;
     try { seen = localStorage.getItem(NEWS_SEEN_KEY); } catch {}
     const b = $("#news-badge");
-    if (b) { b.textContent = "新着"; b.hidden = seen === data.date; }
+    if (b) { b.textContent = "新着"; b.hidden = seen === newsStamp(data); }
   } catch {}
+}
+
+const newsRead = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem(NEWS_READ_KEY) || "[]")); } catch { return new Set(); }
+})();
+
+/** 開いた記事から未読の印を外す。一覧の並びは次に描くときまで変えない (押した行が動かないように) */
+function markNewsRead(id) {
+  if (!id || newsRead.has(id)) return;
+  newsRead.add(id);
+  try { localStorage.setItem(NEWS_READ_KEY, JSON.stringify([...newsRead].slice(-NEWS_READ_MAX))); } catch {}
+  for (const el of $$("#news-list .np")) {
+    if (el.dataset.id !== id) continue;
+    el.classList.remove("np-unread");
+    const tag = el.querySelector(".np-new");
+    if (tag) tag.hidden = true;
+  }
 }
 
 async function renderNews() {
@@ -550,7 +581,7 @@ async function renderNews() {
     .map((it, i) => [it, i])
     .sort((a, b) => (NEWS_ORDER[a[0].kind] ?? 9) - (NEWS_ORDER[b[0].kind] ?? 9) || a[1] - b[1])
     .map((x) => x[0]);
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認、2026-12-20 に「新着」と「残り N 件」を足して再確認)
   list.innerHTML = items.length
     ? newsListHtml(items)
     : '<div class="card"><div class="meta">この日の記事はありません。</div></div>';
@@ -575,6 +606,8 @@ async function renderNews() {
 
 /** 面 (セクション)の定義。新聞の紙面にあたる */
 function newsSection(it) {
+  // 日中に足した記事 (added_at がある) のうち、まだ開いていないものは先頭の「新着」にまとめる
+  if (it.added_at && !newsRead.has(it.id)) return { key: "new", label: "新着", color: "var(--accent)" };
   if (it.kind === "foresight") return { key: "fore", label: "将来予測", color: "var(--violet)" };
   if (it.kind === "serendipity") return { key: "ser", label: "隣接分野", color: "var(--amber)" };
   // AI は、登録した人物の記事も含めて1つの欄にまとめる (ラボの発表と、それをどう使うかを並べて読めるように)
@@ -585,7 +618,7 @@ function newsSection(it) {
   return { key: "etc", label: "その他", color: "var(--text-3)" };
 }
 
-const NEWS_SECTION_ORDER = ["fore", "ai", "who", "golf", "ent", "etc", "ser"];
+const NEWS_SECTION_ORDER = ["new", "fore", "ai", "who", "golf", "ent", "etc", "ser"];
 
 /** 一覧は見出しのみ。本文はタップしてモーダルで読む */
 function newsListHtml(items) {
@@ -595,17 +628,27 @@ function newsListHtml(items) {
     if (!groups.has(sec.key)) groups.set(sec.key, { sec, list: [] });
     groups.get(sec.key).list.push(it);
   }
-  return NEWS_SECTION_ORDER.filter((k) => groups.has(k))
+  // 「新着」は足された時刻の新しい順
+  if (groups.has("new")) groups.get("new").list.sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
+  // 面の順に並べ、先頭から NEWS_SHOW 件までを出す。面の見出しの件数は、その面の全件
+  let left = newsShowAll ? Infinity : NEWS_SHOW;
+  let hidden = 0;
+  const html = NEWS_SECTION_ORDER.filter((k) => groups.has(k))
     .map((k) => {
       const { sec, list } = groups.get(k);
+      const shown = list.slice(0, Math.max(0, left));
+      left -= shown.length;
+      hidden += list.length - shown.length;
+      if (!shown.length) return "";
       return (
         '<div class="np-sec" style="--np-c:' + sec.color + '">' +
         '<span class="np-sec-name">' + esc(sec.label) + "</span>" +
-        '<span class="np-sec-n">' + list.length + "</span></div>" +
-        list.map(newsRow).join("")
+        '<span class="np-sec-n">' + list.length + "件</span></div>" +
+        shown.map(newsRow).join("")
       );
     })
     .join("");
+  return html + (hidden ? '<button class="np-more" data-action="news-more">残り' + hidden + "件を見る</button>" : "");
 }
 
 function newsRow(it) {
@@ -614,10 +657,11 @@ function newsRow(it) {
     it.confidence && it.confidence !== "high"
       ? '<span class="np-flag">' + (it.confidence === "low" ? "確度 低" : "確度 中") + "</span>"
       : "";
+  const unread = it.id && !newsRead.has(it.id);
   return (
-    '<article class="np" data-action="news-detail" data-id="' + esc(it.id || "") + '">' +
+    '<article class="np' + (unread ? " np-unread" : "") + '" data-action="news-detail" data-id="' + esc(it.id || "") + '">' +
     '<h3 class="np-head">' + esc(it.headline || it.title || "") + "</h3>" +
-    '<div class="np-by">' + esc(by) + flag + "</div>" +
+    '<div class="np-by">' + (unread ? '<span class="np-new">未読</span>' : "") + esc(by) + flag + "</div>" +
     "</article>"
   );
 }
@@ -628,6 +672,7 @@ const NEWS_ORDER = { foresight: -1, watch: 0, theme: 1, serendipity: 2 };
 function newsDetail(id) {
   const it = newsItem(id);
   if (!it) return;
+  markNewsRead(id);
   const c = newsSection(it);
   const url = it.primary_url || it.url || "";
   const meta = [it.source, it.author, it.published].filter(Boolean).map(esc).join(" · ");
@@ -3231,6 +3276,7 @@ document.addEventListener("click", async (ev) => {
   else if (a === "panel-open") panelOpen(el.dataset.path);
   else if (a === "news-older") newsOlder();
   else if (a === "news-reload") { newsDay = null; newsData = null; newsDays = null; renderNews(); }
+  else if (a === "news-more") { newsShowAll = true; renderNews(); }
   else if (a === "task-connect") createTask("connect", "ノートの関係を探す", { mode: "connect_dots" });
   else if (a === "task-lint") createTask("lint", "ノートの不備を点検", { mode: "weekly_lint" });
   else if (a === "task-learn") {
