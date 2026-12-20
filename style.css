@@ -250,19 +250,16 @@ nav#tabbar button.active { color: var(--accent); }
 
 /* ---------- モーダル・トースト ---------- */
 .modal { position: fixed; inset: 0; background: rgba(10, 10, 16, .48); z-index: 50; display: flex; align-items: flex-end; }
+/* スマホでは、どの画面も上端から下端までを使う。下から途中まで出す形にすると、上に一覧が透けて中身が見切れるため (本人の指摘 2026-12-20) */
 .modal-box {
-  background: var(--surface); width: 100%; max-height: 86vh; border-radius: 22px 22px 0 0;
+  background: var(--surface); width: 100%; height: 100%; max-height: none; border-radius: 0;
+  padding-top: env(safe-area-inset-top);
   display: flex; flex-direction: column; animation: rise .22s ease;
 }
 @keyframes rise { from { transform: translateY(24px); opacity: .6; } }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .modal-title { font-weight: 700; font-size: 14.5px; }
-.modal-body { padding: 16px 18px 34px; overflow-y: auto; font-size: 14px; line-height: 1.8; }
-/* ニュースの記事とノートは画面の上端から下端までを使う。上に一覧が透けて見える隙間を作らない */
-.modal:has(.nd[data-news-id]) .modal-box, .modal.paper .modal-box {
-  height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top);
-}
-.modal:has(.nd[data-news-id]) .modal-body, .modal.paper .modal-body { flex: 1; min-height: 0; padding-bottom: calc(34px + env(safe-area-inset-bottom)); }
+.modal-body { flex: 1; min-height: 0; padding: 16px 18px calc(34px + env(safe-area-inset-bottom)); overflow-y: auto; font-size: 14px; line-height: 1.8; }
 .modal-body h1, .modal-body h2, .modal-body h3, .modal-body h4 { margin: 16px 0 6px; font-size: 15px; color: var(--text); letter-spacing: 0; }
 .modal-body h1 { font-size: 17px; }
 .modal-body ul { padding-left: 20px; margin: 6px 0; }
@@ -285,7 +282,8 @@ nav#tabbar button.active { color: var(--accent); }
 
 @media (min-width: 720px) {
   .modal { align-items: center; justify-content: center; padding: 20px; }
-  .modal-box { max-width: 640px; border-radius: 22px; }
+  .modal-box { max-width: 640px; height: auto; max-height: 86vh; border-radius: 22px; padding-top: 0; }
+  .modal:has(.nd[data-news-id]) .modal-box, .modal.paper .modal-box { height: 100%; max-height: none; }
   nav#tabbar button { max-width: 110px; }
 }
 
@@ -741,11 +739,12 @@ button.primary { background: var(--accent); box-shadow: none; }
 button.primary:active { background: var(--accent-strong); }
 button.ghost { box-shadow: none; }
 button.small { min-height: 44px; }
-.modal-box { border-radius: 24px 24px 0 0; }
 .text-btn { min-height: 44px; }
 
 /* 詳細画面の共通部品: 2つ並べる操作、リンクの行、畳む項目 */
 .nd-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-2); margin: var(--gap-4) 0 var(--gap-1); }
+/* 本のノートを読むボタンは、2つ並べる操作の上に1行で置く */
+.nd-actions [data-action="open-note"] { grid-column: 1 / -1; }
 .nd-actions button { min-height: 48px; width: 100%; }
 .nd-links { display: flex; align-items: center; gap: var(--gap-3); flex-wrap: wrap; margin-bottom: var(--gap-4); font-size: 13.5px; }
 .nd-links a { color: var(--accent); font-weight: 600; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }

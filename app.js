@@ -1135,10 +1135,14 @@ function matchBookNote(o, paths, owned) {
   const near = (x) => Math.min(x.t.length, tk.length) >= 4 && (x.t.includes(tk) || tk.includes(x.t));
   const hit = notes.find(near);
   if (hit) return hit.p;
-  if (!ak) return null;
-  const byA = notes.filter((x) => x.a && ak.includes(x.a));
-  const mine = owned.filter((b) => bookKey(b.author) === ak);
-  return byA.length === 1 && mine.length === 1 ? byA[0].p : null;
+  const byA = ak ? notes.filter((x) => x.a && ak.includes(x.a)) : [];
+  const mine = ak ? owned.filter((b) => bookKey(b.author) === ak) : [];
+  if (byA.length === 1 && mine.length === 1) return byA[0].p;
+  // 本棚の本は、書名に副題が付き、著者が英語のことがある (例: HIGH OUTPUT MANAGEMENT 人を育て…、Andrew S. Grove)。
+  // そのときは、書名の重なる手元にある本を探し、その本の書名と著者で探し直す
+  if (owned.includes(o)) return null;
+  const twin = owned.find((b) => { const k = bookKey(b.title); return Math.min(k.length, tk.length) >= 4 && (k.includes(tk) || tk.includes(k)); });
+  return twin ? matchBookNote(twin, paths, owned) : null;
 }
 /** 要約とハイライトを書いた本のノートが Vault にあれば、ボタンの列 sel の先頭に「本のノートを読む」を足す。
  *  本棚の本と手元にある本の両方の画面で使う。ノートの一覧を読めなければ、そう知らせる */
