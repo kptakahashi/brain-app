@@ -19,14 +19,14 @@ npm run lint                          # 完了と言う前に通す
 - main に入ったものが GitHub Pages(main の / root)でそのまま公開される。main に保護は無いので、変更は PR にし、diff を読んでからマージする。出典: Thinking#0008
 - 端末では sw.js がファイルを抱えていて、画面のファイル(index.html 以外)はキャッシュ優先で返す。なので画面のファイルを変えたら sw.js の `VERSION` を 1 上げる。上げないと新しい Service Worker が入らず、変更が端末に届かない(sw.js 冒頭の注記と fetch の末尾)
 - `?v=` は index.html の 4 か所(style.css・gh.js・drill.js・app.js)と sw.js の `FILES` の 4 か所を同じ数にする。sw.js は `?v=` まで含めて照合するので、ずれると電波の無いときに起動できない
-- `VERSION` と `?v=` は別の番号(今は v79 と 66)。画面のファイルを変えたら両方を 1 上げる。Pages は `cache-control: max-age=600` を返すので、`?v=` が同じままだと新しい Service Worker がブラウザの手元の古いファイルを抱えることがある
+- `VERSION` と `?v=` は別の番号(今は v80 と 67)。画面のファイルを変えたら両方を 1 上げる。Pages は `cache-control: max-age=600` を返すので、`?v=` が同じままだと新しい Service Worker がブラウザの手元の古いファイルを抱えることがある
 
 ## コードから読み取れない決めごと
 
 - 取得に失敗したら(オフラインなど)前の表示や既定値のまま続ける。空の `catch {}` はその印(eslint.config.mjs の no-empty)
 - package.json には開発用の道具だけを書く(package.json の description)。画面が使うものは同じオリジンのファイルだけ(CSP の `script-src 'self'`)
 - データ(Vault・カード・音声・依頼)はこのリポジトリでなく Thinking(private)にあり、画面は api.github.com 経由で読み書きする(README「データはどこにあるか」、CSP の `connect-src`)
-- 画面には、本人がすることだけを書く。何の機能か、どう使うかの説明は、見出しの横の「?」を押したときだけ出す (app.js の helpHead)
+- 画面には、本人がすることだけを書く。何の機能か、どう使うかの説明は、見出しの横の「?」を押したときだけ出す (app.js の helpHead)。説明文は削りすぎるくらいに削り、要ると分かってから戻す
 - 練習問題は、問題を解いて解説を読む流れにする。解説には、使う考え方、記号の定義、計算式、計算の理由、間違いやすい点、応用を書き、読み手が自分で答えを導けるようにする
 - 判断の記録は Thinking にある。本文を写さず「出典: Thinking#NNNN」で参照する
 

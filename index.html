@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=66">
+<link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
 
@@ -106,8 +106,8 @@
       <textarea id="research-q" rows="3" placeholder="調べたい問いを書く (例: 習慣が身につくまで66日という説に学術的な根拠はあるか)"></textarea>
     </div>
     <div class="rs-picks" role="group" aria-label="調べ方">
-      <button class="rs-pick" data-action="rs-pick" data-mode="quick" aria-pressed="true"><b>簡易版</b><span>数分で結果が出ます。読むのは数ページです。</span></button>
-      <button class="rs-pick" data-action="rs-pick" data-mode="deep" aria-pressed="false"><b>標準版</b><span>問いを確かめたあと、翌朝に結果が出ます。</span></button>
+      <button class="rs-pick" data-action="rs-pick" data-mode="quick" aria-pressed="true"><b>簡易版</b></button>
+      <button class="rs-pick" data-action="rs-pick" data-mode="deep" aria-pressed="false"><b>標準版</b></button>
     </div>
     <button id="rs-go" class="primary rs-go" data-action="task-research" data-mode="quick">調べる</button>
 
@@ -127,7 +127,6 @@
     <div id="vault-review-last" class="vr-last"></div>
     </div>
     <div id="explore-panel" class="kn" hidden>
-      <p class="kn-lead">24人のペルソナが、目を留めるか、欲しくなるかなど5つの項目を0〜3点で答えます。半数は、新しいものを先に試す「尖り型」です。結果は広がり方の見通しで、品質の評価ではありません。</p>
       <label class="fld"><span>評価する対象</span><input id="panel-subject" placeholder="例: 大人がガチャガチャを箱買いする"></label>
       <label class="fld"><span>説明 (任意)</span><textarea id="panel-desc" rows="3" placeholder="どんなものか、誰がどう使っているか"></textarea></label>
       <div class="btn-row">
@@ -208,22 +207,15 @@
   <section id="view-think" class="view" hidden>
     <div id="drill-entry"></div>
     <div id="ex-today"></div>
-    <details id="ex-howto" class="ex-howto"><summary>練習の進め方</summary>
-      <ol>
-        <li>「練習を始める」を押すと、ChatGPT が開きます。ニュース・特異点・本・引き出し・調べた結果・聴いた音声の各画面にある「説明の練習」からも始められます。</li>
-        <li>ChatGPT の音声会話で、題材を見ずに説明します。ChatGPT が聞き手になり、分からない点を質問します。</li>
-        <li>終わったら ChatGPT に「記録」と送ります。出てきた記録を、下の「記録を貼る」から貼るか、共有ボタンで Brain に送ります。</li>
-        <li>Claude が評価し、点数と次に練習することをここに残します。</li>
-      </ol></details>
     <div id="ex-list"></div>
-    <h2>Claudeと対話する</h2>
+    <div class="help-row"><h2>Claudeと対話する</h2><button class="help-q" data-action="help" aria-label="Claudeと対話するの説明を見る" aria-expanded="false">?</button></div>
+    <p class="help-text" hidden>ボタンを押すと指示文がコピーされます。ClaudeアプリのCodeタブに貼り付けて送ると、対話が始まります。終えるときに「保存して」と送ると、対話の内容がVaultに記録されます。</p>
     <div class="input-card">
       <textarea id="think-topic" rows="3" placeholder="考えたい出来事やテーマ (例: ゴルフ場に来る若い人が減っている理由を考えたい)"></textarea>
     </div>
     <div class="btn-row">
       <button class="primary" data-action="think-open">Claude Codeで対話を始める</button>
     </div>
-    <p class="hint">ボタンを押すと指示文がコピーされます。ClaudeアプリのCodeタブに貼り付けて送ると、対話が始まります。終えるときに「保存して」と送ると、対話の内容がVaultに記録されます。</p>
     <h2>最近のセッション</h2>
     <div id="think-list" class="cards"></div>
   </section>
@@ -267,8 +259,8 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=66"></script>
-<script src="drill.js?v=66"></script>
-<script src="app.js?v=66"></script>
+<script src="gh.js?v=67"></script>
+<script src="drill.js?v=67"></script>
+<script src="app.js?v=67"></script>
 </body>
 </html>
