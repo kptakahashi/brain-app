@@ -958,12 +958,14 @@ const KN_EMPTY = (title, body) => `<div class="kn-empty"><b>${esc(title)}</b>${e
 const BOOK_COLORS = {
   strategy: "#b5523b", cognition: "#3f8f8a", problem: "#c8892f", org: "#6f8f3e", leadership: "#7a5c9e", comm: "#3d6fa3",
   economy: "#8a6a2f", biology: "#4f7f52", math_physics: "#5a6aa0", history: "#8c4f3f", philosophy: "#6b5b7b", golf: "#2f7d5b", novel: "#9a4f6a",
+  marketing: "#b0663a", finance: "#4a7a8c", landscape: "#5f8a3a", career: "#7a7f8a", other: "#8a8170",
 };
 const BOOK_STATUS = { want: "読みたい", reading: "読んでいる", read: "読んだ" };
 const BOOK_KIND = { original: "原典", expert_pick: "専門家が推薦" };
 let bookshelf = null;     // bookshelf.json
 let bookStatus = null;    // status.json(端末で変えた分も反映済み)
 let bookOwned = null;     // owned.json の books(手元にある本。写真と Amazon の購入履歴から)
+let bookCats = null;      // owned.json の categories(読んだ本を分ける箱。[{id, label}])
 let ownedFilter = "";
 const bookAt = { domain: null };
 let bookRec = null;       // { pending: bool, last: 依頼JSON|null }
@@ -975,9 +977,12 @@ async function loadBooks() {
   if (!bookshelf) bookshelf = await DB.get("bookshelf");
   if (!bookStatus) bookStatus = (await DB.get("bookStatus")) || {};
   if (!bookOwned) bookOwned = (await DB.get("bookOwned")) || null;
+  if (!bookCats) bookCats = (await DB.get("bookCats")) || null;
   const [shelf, st, own] = await Promise.all([GH.getJSON(P.bookshelf, null), GH.getJSON(P.bookStatus, {}), GH.getJSON(P.bookOwned, null)]);
   bookOwned = own.data && Array.isArray(own.data.books) ? own.data.books : [];
   await DB.set("bookOwned", bookOwned);
+  bookCats = own.data && Array.isArray(own.data.categories) ? own.data.categories : [];
+  await DB.set("bookCats", bookCats);
   bookshelf = shelf.data && typeof shelf.data === "object" ? shelf.data : { domains: [], books: [] };
   // まだ送れていない変更 (端末の送信待ち)は、その値を上に重ねる
   const remote = st.data && typeof st.data === "object" && !Array.isArray(st.data) ? st.data : {};
@@ -1013,7 +1018,7 @@ function bookCard(b) {
     <span class="kn-book-title">${phrase(b.ja_title || b.title)}</span>
     <span class="kn-book-by">${esc([b.author, b.year].filter(Boolean).join(" · "))}</span>
     <span class="kn-tags">${b.kind ? `<i>${esc(BOOK_KIND[b.kind] || b.kind)}</i>` : ""}${b.level ? `<i>${esc(b.level)}</i>` : ""}${
-      st && BOOK_STATUS[st.status] ? `<i class="kn-st ${esc(st.status)}">${esc(BOOK_STATUS[st.status])}</i>` : ""
+      st && BOOK_STATUS[st.status] ? `<i class="kn-st ${esc(st.status)}">${esc(st.status === "read" ? "読了" : BOOK_STATUS[st.status])}</i>` : ""
     }</span></button>`;
 }
 
@@ -1038,6 +1043,7 @@ async function renderBooks(opts = {}) {
   const root = $("#know-books");
   if (!bookshelf) bookshelf = await DB.get("bookshelf");
   if (!bookOwned) bookOwned = await DB.get("bookOwned");
+  if (!bookCats) bookCats = await DB.get("bookCats");
   if (!bookshelf) knLoading(root);
   else drawBooks();
   if (opts.noFetch) return;
@@ -1059,18 +1065,21 @@ function drawBooks() {
   const books = (bookshelf && Array.isArray(bookshelf.books) ? bookshelf.books : []);
   const D = bookAt.domain ? domains.find((d) => d.id === bookAt.domain) : null;
   let html;
-  if (bookAt.domain === "_read") {
-    const list = books.filter(isRead);
-    const own = ownedOnly();
+  if (String(bookAt.domain || "").startsWith("_read:")) {
+    // 読んだ本の箱の中身: 本棚で「読んだ」にした本と、手元にある本のうち、その分類のもの
+    const id = bookAt.domain.slice(6);
+    const c = readCats().find((x) => x.id === id) || { id, label: "その他" };
+    const list = books.filter((b) => isRead(b) && readCatOf(b.domain) === id);
+    const own = ownedOnly().filter((o) => readCatOf(o.cat) === id);
     html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
-      <h2 class="kn-hero">読んだ本<span class="kn-date">${list.length + own.length}冊</span></h2>
-      ${list.length ? `<h3 class="kn-h">本棚から読んだ本<small class="kn-h-n">${list.length}</small></h3><div class="kn-books">${list.map(bookCard).join("")}</div>` : ""}
-      ${own.length ? `<h3 class="kn-h">手元にある本<small class="kn-h-n">${own.length}</small></h3>
-        <input id="owned-q" class="kn-owned-q" placeholder="書名・著者で絞り込み" value="${esc(ownedFilter)}">
-        <div id="owned-list" class="kn-owned">${ownedListHtml(own)}</div>` : ""}
-      ${!list.length && !own.length ? KN_EMPTY("まだ読んだ本はありません", "本の詳細画面で「読んだ」を押すと、ここに移ります。") : ""}`;
+      <h2 class="kn-hero" style="--c:${esc(BOOK_COLORS[id] || "#8a6a2f")}">${phrase(c.label)}<span class="kn-date">読んだ本 ${list.length + own.length}冊</span></h2>
+      ${list.length ? `<div class="kn-books">${list.map(bookCard).join("")}</div>` : ""}
+      ${own.length ? `<div class="kn-owned">${ownedListHtml(own, true)}</div>` : ""}
+      ${!list.length && !own.length ? KN_EMPTY("この分類の読んだ本はありません", "") : ""}`;
   } else if (D) {
-    const list = books.filter((b) => b.domain === D.id && !isRead(b));
+    // 棚には読んだ本も残し、「読了」の印を付けて後ろに並べる
+    const list = books.filter((b) => b.domain === D.id);
+    list.sort((a, b) => isRead(a) - isRead(b));
     html = `<button class="kn-back" data-action="book-go">← 本棚に戻る</button>
       <h2 class="kn-hero" style="--c:${esc(BOOK_COLORS[D.id] || "#8a6a2f")}">${phrase(D.label)}</h2>
       <div class="btn-row"><button class="ghost" data-action="book-rec" data-domain="${esc(D.id)}">この棚から本を薦めてもらう</button></div>
@@ -1078,23 +1087,21 @@ function drawBooks() {
       <div class="kn-books">${list.map(bookCard).join("") || KN_EMPTY("この棚にはまだ本がありません", "毎月1日にAIが本棚を見直し、原典を追加します。")}</div>`;
   } else {
     const read = (id) => books.filter((b) => b.domain === id && isRead(b)).length;
-    const readAll = books.filter(isRead).length + ownedOnly().length;
     html = `<div class="kn-hero-row"><h2 class="kn-hero">本棚</h2><button class="kn-rec" data-action="book-rec">本を薦めてもらう</button></div>
       ${recHtml()}
       ${
         books.length
           ? `<div class="kn-shelves">${domains
               .map((d) => {
-                const n = books.filter((b) => b.domain === d.id && !isRead(b)).length;
+                const n = books.filter((b) => b.domain === d.id).length;
                 return `<button class="kn-shelf" data-action="book-domain" data-id="${esc(d.id)}" style="--c:${esc(BOOK_COLORS[d.id] || "#8a6a2f")}">
                   <span class="kn-shelf-name">${phrase(d.label)}</span>
-                  <span class="kn-shelf-n">${n}冊${read(d.id) ? ` ・ 読んだ本${read(d.id)}冊` : ""}</span></button>`;
+                  <span class="kn-shelf-n">${n}冊${read(d.id) ? ` ・ 読了${read(d.id)}冊` : ""}</span></button>`;
               })
-              .join("")}${
-              `<button class="kn-shelf" data-action="book-domain" data-id="_read"><span class="kn-shelf-name">読んだ本</span><span class="kn-shelf-n">${readAll}冊</span></button>`
-            }</div>`
+              .join("")}</div>`
           : KN_EMPTY("本棚にはまだ本がありません", "毎月1日にAIが本棚を見直し、最初の本を追加します。")
-      }`;
+      }
+      ${readBoxesHtml(books)}`;
   }
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値・固定文字
   root.innerHTML = html;
@@ -1102,6 +1109,42 @@ function drawBooks() {
 
 /** 書名の比べ方: 記号・空白・全角半角の違いを無視する */
 const bookKey = (t) => String(t || "").normalize("NFKC").toLowerCase().replace(/[\s\-‐―ー・:：、。!！?？「」『』()（）[\]〔〕]/g, "");
+/** 読んだ本を分ける箱の一覧。owned.json の categories が無ければ、本棚の分類に「その他」を足す */
+function readCats() {
+  if (Array.isArray(bookCats) && bookCats.length) return bookCats;
+  return [...((bookshelf && bookshelf.domains) || []), { id: "other", label: "その他" }];
+}
+/** 分類の id を箱の id にそろえる。箱に無い分類は「その他」に入れる */
+function readCatOf(id) {
+  return readCats().some((c) => c.id === id) ? id : "other";
+}
+/** 本棚の画面の下に出す「読んだ本」の箱。本棚で読んだ本と手元にある本を、分類ごとに数える。
+ *  絞り込みの欄に文字があれば、箱の代わりに当たった本を並べる */
+function readBoxesHtml(books) {
+  const shelfRead = books.filter(isRead);
+  const own = ownedOnly();
+  const total = shelfRead.length + own.length;
+  if (!total) return `<h3 class="kn-h">読んだ本</h3>${KN_EMPTY("まだ読んだ本はありません", "本の詳細画面で「読んだ」を押すと、ここに入ります。")}`;
+  return `<h3 class="kn-h">読んだ本<small class="kn-h-n">${total}</small></h3>
+    <input id="owned-q" class="kn-owned-q" placeholder="書名・著者で探す" value="${esc(ownedFilter)}">
+    <div id="owned-list">${readResultsHtml(books)}</div>`;
+}
+function readResultsHtml(books) {
+  const shelfRead = books.filter(isRead);
+  const own = ownedOnly();
+  const q = bookKey(ownedFilter);
+  if (q) {
+    const hit = shelfRead.filter((b) => bookKey((b.ja_title || "") + b.title + (b.author || "")).includes(q));
+    return `${hit.length ? `<div class="kn-books">${hit.map(bookCard).join("")}</div>` : ""}<div class="kn-owned">${ownedListHtml(own)}</div>`;
+  }
+  const count = (id) => shelfRead.filter((b) => readCatOf(b.domain) === id).length + own.filter((o) => readCatOf(o.cat) === id).length;
+  return `<div class="kn-shelves">${readCats()
+    .map((c) => ({ c, n: count(c.id) }))
+    .filter((x) => x.n)
+    .map(({ c, n }) => `<button class="kn-shelf" data-action="book-domain" data-id="_read:${esc(c.id)}" style="--c:${esc(BOOK_COLORS[c.id] || "#8a6a2f")}">
+      <span class="kn-shelf-name">${phrase(c.label)}</span><span class="kn-shelf-n">${n}冊</span></button>`)
+    .join("")}</div>`;
+}
 /** 手元の本のうち、本棚の「読んだ」と重ならないもの。新しく買った順 */
 function ownedOnly() {
   const shelfRead = ((bookshelf && bookshelf.books) || []).filter(isRead).map((b) => bookKey(String(b.ja_title || b.title).split(/[:：]/)[0]));
@@ -1109,8 +1152,8 @@ function ownedOnly() {
     .filter((o) => { const k = bookKey(o.title); return !shelfRead.some((r) => r.length >= 4 && k.includes(r)); })
     .sort((a, b) => String(b.bought || "9999").localeCompare(String(a.bought || "9999")));
 }
-function ownedListHtml(own) {
-  const q = bookKey(ownedFilter);
+function ownedListHtml(own, all) {
+  const q = all ? "" : bookKey(ownedFilter);
   const hits = q ? own.filter((o) => bookKey(o.title + (o.author || "")).includes(q)) : own;
   return hits
     .map((o) => `<button class="kn-owned-row" data-action="owned-detail" data-id="${esc(o.title)}"><span class="kn-owned-t">${esc(o.title)}</span><span class="kn-owned-m">${esc(
@@ -1160,8 +1203,8 @@ async function addBookNoteButton(o, sel) {
 document.addEventListener("input", (e) => {
   if (e.target.id !== "owned-q") return;
   ownedFilter = e.target.value;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
-  $("#owned-list").innerHTML = ownedListHtml(ownedOnly());
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか phrase()(中で esc())・数値
+  $("#owned-list").innerHTML = readResultsHtml((bookshelf && bookshelf.books) || []);
 });
 
 function bookGo(domain) {
