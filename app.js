@@ -2369,7 +2369,23 @@ function drillStepsFeedbackHtml(q, ok) {
     .join("");
   const sec = (h, t) => (t ? `<h3 class="dk-sec">${esc(h)}</h3><p class="dk-why">${esc(t)}</p>` : "");
   return `<p class="dk-verdict ${ok ? "ok" : "ng"}">${ok ? "正解です" : "不正解です"}</p>${mine}<p class="dk-text">${esc(q.text)}</p>
-    ${sec("使う考え方", a.idea)}<h3 class="dk-sec">解き方</h3>${steps}${sec("間違いやすい点", q.trap)}${sec("応用", q.more)}`;
+    ${sec("使う考え方", a.idea)}<h3 class="dk-sec">解き方</h3>${steps}${sec("間違いやすい点", q.trap)}${sec("応用", q.more)}
+    <h3 class="dk-sec">分からないところを聞く</h3><textarea id="drill-ask" rows="3" placeholder="例: Φ(z) はどうやって求めるのか"></textarea>
+    <button class="dk-ask" data-action="drill-ask">Claude に聞く</button>`;
+}
+
+/** 解説について Claude に聞く。調べて出典を付けて答えるよう頼む文を作り、コピーしてから claude.ai を開く。
+ *  URL には問題と答えと質問だけを入れる (長い解説は URL に入りきらないので、コピーした全文で渡す) */
+async function drillAskClaude(q) {
+  const ask = (($("#drill-ask") || {}).value || "").trim();
+  if (!ask) return toast("分からないところを書いてください。");
+  const a = drillAreas()[q.area], st = drillLast(q);
+  const head = `判断の練習 (確率と論理の問題) の解説について質問します。ウェブで調べ、答えの根拠には出典 (書名か URL) を付けてください。出典の無い説明は「出典なし」と書き分けてください。計算は式と途中の数字をすべて書いてください。\n\n問題: ${q.text}\n正しい答え: ${drillStepAns(st)}\n\n質問: ${ask}`;
+  const full = `${head}\n\n参考: アプリに出ている解説\n${a.idea || ""}\n${q.steps.map((s, k) => `${s.h || a.steps[k]}\n${drillStepAns(s)}\n${s.note}`).join("\n")}\n間違いやすい点: ${q.trap || ""}\n応用: ${q.more || ""}`;
+  let copied = true;
+  try { await navigator.clipboard.writeText(full); } catch { copied = false; }
+  window.open("https://claude.ai/new?q=" + encodeURIComponent(head), "_blank", "noopener");
+  toast(copied ? "質問を入れて Claude を開きました。解説の全文もコピーしてあります。必要なら貼り付けてください。" : "質問を入れて Claude を開きました。", 6000);
 }
 
 function drillStepsAction(a, el) {
@@ -2599,6 +2615,7 @@ async function drillAction(a, el) {
     return drillRecord(q, ok, { tf: r.tf, conf });
   }
   if (q.kind === "steps" && r.stage !== "done" && (a === "drill-step" || a === "drill-num")) return drillStepsAction(a, el);
+  if (a === "drill-ask") return drillAskClaude(q);
   if (a === "drill-cmp") { r.cmp = el.dataset.v; r.stage = "est"; drillDraw(); const inp = $("#drill-est"); if (inp) inp.focus(); return; }
   if (a === "drill-est-go") {
     const est = Number(($("#drill-est") || {}).value);
@@ -2620,6 +2637,10 @@ async function drillAction(a, el) {
   }
 }
 
+/** 見出しと「?」の印。説明は、印を押したときだけ出す (画面には、本人がすることだけを書く) */
+const helpHead = (title, text) =>
+  `<div class="help-row"><h2 class="ex-today-h">${esc(title)}</h2><button class="help-q" data-action="help" aria-label="${esc(title)}の説明を見る" aria-expanded="false">?</button></div><p class="help-text" hidden>${esc(text)}</p>`;
+
 /** 考えるタブの入口。今日解いた数と、型ごとの正答率を出す */
 async function renderDrillEntry() {
   const root = $("#drill-entry");
@@ -2640,9 +2661,8 @@ async function renderDrillEntry() {
     })
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  root.innerHTML = `<section class="ex-today dk-entry"><h2 class="ex-today-h">判断の練習</h2>
-    <p class="ex-today-src">論理の型、バイアス、確率を、1日10問で練習します。最初の2問は、確率と論理の計算問題です。答えたあとに、解き方と間違いやすい点を読みます。</p>
-    ${day ? `<p class="ex-today-q">今日は${day.n}問を解き、正誤のある問題${day.sc}問のうち${day.ok}問が正解でした。</p>` : `<p class="ex-today-q">根拠から結論が言えるかを判定し、言えないときはどこでつながっていないかを選びます。</p>`}
+  root.innerHTML = `<section class="ex-today dk-entry">${helpHead("判断の練習", "論理の型、バイアス、確率を、1日10問で練習します。最初の2問は、確率と論理の計算問題です。答えたあとに、使う考え方、解き方、間違いやすい点、応用を読みます。解説で分からないところは、Claude に聞けます。")}
+    ${day ? `<p class="ex-today-q">今日は${day.n}問を解き、正誤のある問題${day.sc}問のうち${day.ok}問が正解でした。</p>` : ""}
     <button class="primary ex-go" data-action="drill-start">${day ? "もう10問解く" : "今日の10問を始める"}</button>
     <details class="dk-stats"><summary>型と領域ごとの正答率 (これまでの合計)</summary><table>${rows}${more}</table>
     ${drill.calib.length ? `<p class="dk-why">確信の度合い: ${esc(drillCalibStats())}</p>` : ""}</details></section>`;
@@ -3629,6 +3649,11 @@ document.addEventListener("click", async (ev) => {
   const a = el.dataset.action;
 
   if (a.startsWith("drill-")) return drillAction(a, el);
+  if (a === "help") {
+    const t = el.parentElement && el.parentElement.nextElementSibling;
+    if (t && t.classList.contains("help-text")) { t.hidden = !t.hidden; el.setAttribute("aria-expanded", String(!t.hidden)); }
+    return;
+  }
   if (a === "setup-save") {
     const owner = $("#s-owner").value.trim();
     const repo = $("#s-repo").value.trim();
