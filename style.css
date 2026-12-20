@@ -1041,3 +1041,9 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .dk-num b { min-width: 2.5em; font-size: 14px; font-weight: 400; color: var(--text-2); }
 p.dk-step-ng { margin: 0 0 4px; font-size: 13px; }
 .dk-sec { margin: 18px 0 6px; font-size: 14px; font-weight: 700; color: var(--text); }
+.dk-step-n, .dk-why { white-space: pre-line; }
+#drill-ask { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
+.dk-ask { min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); color: var(--accent); font: inherit; font-weight: 700; }
+.help-row { display: flex; align-items: center; gap: 6px; }
+.help-q { width: 28px; height: 28px; margin: -6px 0; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 700; line-height: 1; }
+.help-text { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; line-height: 1.7; color: var(--text); }
