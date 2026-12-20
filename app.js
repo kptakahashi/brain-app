@@ -592,13 +592,15 @@ async function renderNews() {
 function newsSection(it) {
   if (it.kind === "foresight") return { key: "fore", label: "将来予測", color: "var(--violet)" };
   if (it.kind === "serendipity") return { key: "ser", label: "隣接分野", color: "var(--amber)" };
+  // AI は、登録した人物の記事も含めて1つの欄にまとめる (ラボの発表と、それをどう使うかを並べて読めるように)
+  if (it.theme === "ai") return { key: "ai", label: "AI", color: "var(--cat-ai)" };
   if (it.author) return { key: "who", label: "登録した発信元", color: "var(--accent)" };
   if (it.theme === "golf") return { key: "golf", label: "ゴルフ", color: "var(--ok)" };
   if (it.theme === "entertainment") return { key: "ent", label: "エンタメ", color: "var(--cat-ent)" };
   return { key: "etc", label: "その他", color: "var(--text-3)" };
 }
 
-const NEWS_SECTION_ORDER = ["fore", "who", "golf", "ent", "etc", "ser"];
+const NEWS_SECTION_ORDER = ["fore", "ai", "who", "golf", "ent", "etc", "ser"];
 
 /** 一覧は見出しのみ。本文はタップしてモーダルで読む */
 function newsListHtml(items) {
