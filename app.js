@@ -107,9 +107,7 @@ let view = "news";
 let captureKind = "input";
 let learnStyle = "dialogue";
 let speed = parseFloat(localStorage.getItem("brain_speed") || "1.2");
-let cards = [];          // トレーナーカード (ローカルキャッシュ)
 let playlist = [];
-let session = null;
 let pendingTaskCount = 0;
 
 // ---------------------------------------------------------------- 起動
@@ -289,29 +287,23 @@ async function renderBasket() {
 }
 
 async function loadLocalCaches() {
-  cards = (await DB.get("cards")) || [];
   playlist = (await DB.get("playlist")) || [];
-  renderTrainHome();
+  updatePendingBadge();
 }
 
 /** GitHubから最新を取得し、ローカルにも保存 */
 async function syncAll() {
   await flushQueue();
   try {
-    const c = await GH.getJSON(P.cards, []);
-    cards = Array.isArray(c.data) ? c.data : [];
-    await DB.set("cards", cards);
+    const pl = await GH.getJSON(P.playlist, []);
+    playlist = Array.isArray(pl.data) ? pl.data : [];
+    await DB.set("playlist", playlist);
     setNet(true);
   } catch {
     setNet(false);
   }
-  try {
-    const pl = await GH.getJSON(P.playlist, []);
-    playlist = Array.isArray(pl.data) ? pl.data : [];
-    await DB.set("playlist", playlist);
-  } catch {}
   await checkNewsBadge();
-  renderTrainHome();
+  updatePendingBadge();
   refresh();
   loadTaskState();
 }
@@ -340,13 +332,6 @@ async function updatePendingBadge() {
   // 狭い画面では最も急ぐ1つだけを出す。全部は押すと開く一覧と、長押しの説明で見る
   $("#task-pill-text").textContent = parts[0] || "";
   pill.title = parts.join("、");
-  const due = cards.filter((c) => (c.srs?.due || "9999") <= today()).length;
-  for (const id of ["#train-badge", "#think-badge"]) {
-    const tb = $(id);
-    if (!tb) continue;
-    tb.hidden = !due;
-    tb.textContent = due > 99 ? "99+" : due;
-  }
 }
 
 // ---------------------------------------------------------------- 送信キュー (オフライン対応)
@@ -443,8 +428,8 @@ async function createTask(type, title, payload, opts = {}) {
 
 // ---------------------------------------------------------------- タブ
 // タブは 知る / 調べる / 引き出し / 考える の4つ。
-// 記す (引き出しに入れる)と聴く (音声)は引き出しの中の画面、鍛えるは考えるの中の画面。
-const VIEW_PARENT = { capture: "drawer", learn: "drawer", train: "think" };
+// 記す (引き出しに入れる)と聴く (音声)は引き出しの中の画面。
+const VIEW_PARENT = { capture: "drawer", learn: "drawer" };
 function switchView(v) {
   recShowing = "";
   view = v;
@@ -472,7 +457,6 @@ async function refresh() {
   try {
     if (view === "news") await renderKnow();
     else if (view === "capture") await renderCapture();
-    else if (view === "train") renderTrainHome();
     else if (view === "learn") await renderLearn();
     else if (view === "think") await renderThink();
     else if (view === "drawer") await renderDrawer({ reload: true });
@@ -1965,57 +1949,7 @@ async function play(file, title) {
   }
 }
 
-// ---------------------------------------------------------------- 鍛える (ローカル完結)
-function dueCards() {
-  const t = today();
-  return cards.filter((c) => (c.srs?.due || t) <= t);
-}
-
-function renderTrainHome() {
-  if (session) return;
-  const due = dueCards().length;
-  const mature = cards.filter((c) => (c.srs?.interval || 0) >= 21).length;
-  const el = $("#train-stats");
-  if (el) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-    el.innerHTML = `
-      <div class="stat"><div class="num accent">${due}</div><div class="lbl">今日の出題 (枚)</div></div>
-      <div class="stat"><div class="num">${mature}</div><div class="lbl">覚えた (枚)</div></div>
-      <div class="stat"><div class="num">${cards.length}</div><div class="lbl">全カード (枚)</div></div>`;
-  }
-  const btn = $("#btn-train-start");
-  if (btn) btn.disabled = cards.length === 0;
-  const info = $("#train-info");
-  if (info) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-    info.innerHTML = cards.length
-      ? ""
-      : EMPTY("カードはまだありません。");
-  }
-  updatePendingBadge();
-}
-
-function quizMode(card) {
-  const modes = ["word_to_essence"];
-  if (card.axes) modes.push("visual_to_word");
-  if (card.case) modes.push("case_to_word");
-  return modes[(card.srs?.reps || 0) % modes.length];
-}
-
-function startTrain() {
-  const t = today();
-  const due = cards.filter((c) => c.srs && c.srs.reps > 0 && c.srs.due <= t);
-  const fresh = cards.filter((c) => !c.srs || (c.srs.reps === 0 && c.srs.lapses === 0));
-  const shuffle = (a) => a.sort(() => Math.random() - 0.5);
-  shuffle(due); shuffle(fresh);
-  const picked = shuffle([...due.slice(0, 7), ...fresh.slice(0, 5)]);
-  if (!picked.length) return toast("今日の出題はすべて終わっています。");
-  session = { cards: picked.map((c) => ({ ...c, mode: quizMode(c) })), idx: 0, revealed: false, answers: [], again: 0 };
-  $("#train-home").hidden = true;
-  $("#train-session").hidden = false;
-  renderQuiz();
-}
-
+// ---------------------------------------------------------------- 以前の練習の結果 (練習の画面は外した。端末の送信待ちに残った結果だけを送る)
 function scheduleLocal(srs, grade) {
   const d = new Date();
   if (grade === "again") {
@@ -2035,129 +1969,6 @@ function scheduleLocal(srs, grade) {
   return srs;
 }
 
-function axesSVG(axes, blank, word) {
-  const W = 460, H = 400, cx = W / 2, cy = H / 2 + 10;
-  const e = esc;
-  let q = axes.quadrants || [];
-  if (!Array.isArray(q)) q = [q["右上"] || "", q["左上"] || "", q["左下"] || "", q["右下"] || ""];
-  q = [...q, "", "", "", ""].slice(0, 4);
-  if (blank) q = ["?", "?", "?", "?"];
-  const rects = [
-    [cx, 55, W - 20 - cx, cy - 55, "#eef2ff"],
-    [20, 55, cx - 20, cy - 55, "#f0fdf4"],
-    [20, cy, cx - 20, H - 35 - cy, "#fefce8"],
-    [cx, cy, W - 20 - cx, H - 35 - cy, "#fdf2f8"],
-  ];
-  const pos = [
-    [cx + (W - cx) / 2, cy - (cy - 60) / 2],
-    [cx / 2, cy - (cy - 60) / 2],
-    [cx / 2, cy + (H - 30 - cy) / 2],
-    [cx + (W - cx) / 2, cy + (H - 30 - cy) / 2],
-  ];
-  let s = `<svg viewBox="0 0 ${W} ${H}" class="q-img" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
-    <rect width="${W}" height="${H}" rx="14" fill="#fff" stroke="#e2e8f0"/>
-    <text x="${cx}" y="34" text-anchor="middle" font-size="17" font-weight="700" fill="#1e293b">${e(blank ? "このパターンの名前は?" : word)}</text>`;
-  rects.forEach(([x, y, w, h, c]) => (s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`));
-  s += `<line x1="20" y1="${cy}" x2="${W - 20}" y2="${cy}" stroke="#475569" stroke-width="1.6"/>
-        <line x1="${cx}" y1="55" x2="${cx}" y2="${H - 35}" stroke="#475569" stroke-width="1.6"/>`;
-  if (!blank) {
-    s += `<text x="${W - 24}" y="${cy + 20}" text-anchor="end" font-size="12" font-weight="600" fill="#334155">${e(axes.x || "")} →</text>
-          <text x="${cx + 8}" y="70" font-size="12" font-weight="600" fill="#334155">↑ ${e(axes.y || "")}</text>`;
-  } else {
-    s += `<text x="${W - 24}" y="${cy + 20}" text-anchor="end" font-size="12" fill="#cbd5e1">横軸は?</text>
-          <text x="${cx + 8}" y="70" font-size="12" fill="#cbd5e1">縦軸は?</text>`;
-  }
-  q.forEach((label, i) => {
-    const str = String(label || "");
-    const fs = str.length <= 10 ? 14 : str.length <= 24 ? 12 : 10.5;
-    const width = str.length <= 10 ? 9 : str.length <= 24 ? 11 : 13;
-    const lines = (str.match(new RegExp(`.{1,${width}}`, "g")) || [""]).slice(0, 3);
-    const lh = fs + 4;
-    const y0 = pos[i][1] - ((lines.length - 1) * lh) / 2;
-    lines.forEach((ln, k) => {
-      s += `<text x="${pos[i][0]}" y="${(y0 + k * lh).toFixed(0)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#0f172a">${e(ln)}</text>`;
-    });
-  });
-  return s + "</svg>";
-}
-
-const MODE_LABEL = {
-  word_to_essence: "このフレームの中身を思い出す",
-  visual_to_word: "この図のパターンの名前は?",
-  case_to_word: "この事例に使えるフレームは?",
-};
-
-function renderQuiz() {
-  const c = session.cards[session.idx];
-  let front;
-  if (c.mode === "visual_to_word") {
-    front = axesSVG(c.axes, true, c.word) + `<div class="q-sub">軸と象限を見て、パターンの名前と軸の名前を思い出してください。</div>`;
-  } else if (c.mode === "case_to_word") {
-    front = `<div class="q-front" style="font-size:15px;font-weight:500">${esc(c.case)}</div>
-             <div class="q-sub">どのフレームで分析するかを考え、フレームの名前と使い方を思い出してください。</div>`;
-  } else {
-    front = `<div class="q-front">${esc(c.word)}</div>
-             <div class="q-sub">本質、${c.axes ? "2軸、" : ""}使う場面を頭の中で言葉にしてから、答えを開いてください。</div>`;
-  }
-  const back = session.revealed
-    ? `<hr class="divider">
-       <div class="q-front" style="font-size:16px">${esc(c.word)}</div>
-       <div class="a-essence">${esc(c.essence)}</div>
-       ${c.axes ? axesSVG(c.axes, false, c.word) : ""}
-       ${c.hook ? `<div class="a-hook">🪝 ${esc(c.hook)}</div>` : ""}
-       ${c.use_when ? `<div class="a-use">使う場面: ${esc(c.use_when)}</div>` : ""}
-       ${c.note ? `<span class="note-link" data-action="open-note" data-path="${esc(P.vault + "/" + c.note)}">元のノートを開く</span>` : ""}`
-    : "";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-  $("#train-card").innerHTML = `<div class="q-type">${session.idx + 1} / ${session.cards.length} ・ ${MODE_LABEL[c.mode]}</div>${front}${back}`;
-  $("#train-progress-bar").style.width = `${(session.idx / session.cards.length) * 100}%`;
-  $("#train-count").textContent = `残り${session.cards.length - session.idx}枚`;
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-  $("#train-actions").innerHTML = session.revealed
-    ? `<button class="g-again" data-action="grade" data-g="again">もう一度<small>思い出せなかった</small></button>
-       <button class="g-good" data-action="grade" data-g="good">思い出せた<small>数秒かかった</small></button>
-       <button class="g-easy" data-action="grade" data-g="easy">すぐ答えられた<small>1秒以内</small></button>`
-    : `<button class="g-reveal" data-action="reveal">答えを見る</button>`;
-}
-
-function grade(g) {
-  const c = session.cards[session.idx];
-  session.answers.push({ id: c.id, grade: g });
-  const local = cards.find((x) => x.id === c.id);
-  if (local) {
-    local.srs = scheduleLocal(local.srs || { reps: 0, ease: 2.5, interval: 0, lapses: 0 }, g);
-    local.stats = local.stats || { seen: 0, correct: 0 };
-    local.stats.seen++;
-    if (g !== "again") local.stats.correct++;
-  }
-  if (g === "again") {
-    session.again++;
-    session.cards.push({ ...c });
-  }
-  session.idx++;
-  session.revealed = false;
-  if (session.idx >= session.cards.length) return finishTrain();
-  renderQuiz();
-}
-
-async function finishTrain() {
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-  $("#train-card").innerHTML = `<div class="done-card"><div class="big">🎉</div>
-    <div class="q-front">今日の練習が終わりました</div>
-    <div class="q-sub">${session.answers.length}枚に回答 ・ 思い出せなかったのは${session.again}枚<br>結果を保存しています…</div></div>`;
-  $("#train-actions").innerHTML = `<button class="g-reveal" data-action="train-quit">練習の画面に戻る</button>`;
-  $("#train-progress-bar").style.width = "100%";
-  await DB.set("cards", cards);          // まず端末に確定保存 (以後は絶対に失われない)
-  const answers = session.answers;
-  const sent = await queueOrRun({ kind: "cardsSync", answers });
-  const note = $("#train-card .q-sub");
-  if (note) {
-    // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字 (2026-10-30 に全件確認)
-    note.innerHTML = `${answers.length}枚に回答 ・ 思い出せなかったのは${session.again}枚<br>` +
-      (sent ? "結果を保存しました。" : "結果は端末に保存しました。電波が戻ったときに自動で送ります。");
-  }
-}
-
 /** GitHub上のcards.jsonへSRS結果を反映 (競合に強いread-modify-write) */
 async function pushCards(answers) {
   await GH.updateJSON(P.cards, [], (data) => {
@@ -2172,14 +1983,6 @@ async function pushCards(answers) {
     }
     return list;
   }, `brain: 練習結果 ${answers.length}件`);
-}
-
-function quitTrain() {
-  session = null;
-  $("#train-session").hidden = true;
-  $("#train-home").hidden = false;
-  renderTrainHome();
-  syncAll();
 }
 
 // ---------------------------------------------------------------- 対話 (Claude Codeへ引き継ぎ)
@@ -2363,8 +2166,9 @@ async function renderExplain() {
   if (view === "think") drawExplain();
 }
 
-// ---- 今日の1問: 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む
+// ---- 今日の1問: 手元にある題材から日替わりで1つ出す。「別の題材」で次に進む。「思考のフレームから選ぶ」で引き出しのフレームを自分で選ぶ
 let exTodayShift = 0;
+let exPicked = null; // 自分で選んだフレーム { k, id, title, label }
 let exPool = [];
 async function exBuildPool() {
   const pool = [];
@@ -2391,6 +2195,7 @@ async function exBuildPool() {
   exPool = Object.values(byKind);
 }
 function exToday() {
+  if (exPicked) return exPicked;
   if (!exPool.length) return null;
   const day = Math.floor((Date.now() + 9 * 3600e3) / 86400e3) + exTodayShift;
   const group = exPool[day % exPool.length];
@@ -2405,11 +2210,12 @@ function drawExplain() {
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-today").innerHTML = t
     ? `<section class="ex-today"><h2 class="ex-today-h">今日の1問</h2>
-      <p class="ex-today-src">${esc(t.label)}から出題しています。</p>
+      <p class="ex-today-src">${t === exPicked ? "選んだフレームです。" : esc(t.label) + "から出題しています。"}</p>
       <p class="ex-today-t">${esc(t.title)}</p>
       <p class="ex-today-q">この題材を見ずに、1分で説明してください。</p>
       <button class="primary ex-go" data-action="ex-start" data-k="${esc(t.k)}" data-id="${esc(t.id)}">練習を始める</button>
-      <button class="text-btn ex-skip" data-action="ex-next">別の題材にする</button></section>`
+      <div class="ex-alt"><button class="text-btn" data-action="ex-next">別の題材にする</button>
+      <button class="text-btn" data-action="ex-pick-open">思考のフレームから選ぶ</button></div></section>`
     : "";
   const openList = explainOpen || [];
   const open = openList.length
@@ -2439,6 +2245,32 @@ function drawExplain() {
     : "";
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#ex-list").innerHTML = open + (pend ? `<h3 class="ex-h">評価を待っている練習</h3>${pend}` : "") + done;
+}
+
+/** 引き出しのフレームを、引き出し→箱の順に名前だけ並べる。押すと今日の1問になる */
+async function exPickOpen() {
+  if (!drawerData) drawerData = await DB.get("drawerData");
+  if (!drawerData) {
+    try { drawerData = await loadDrawerData(); } catch {}
+  }
+  if (!drawerData || !drawerData.length) return toast("フレームを読み込めませんでした。引き出しを一度開いてから、もう一度押してください。");
+  $("#modal-title").textContent = "思考のフレームから選ぶ";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
+  $("#modal-body").innerHTML = `<p class="hint">選んだフレームを、見ずに1分で説明します。</p>` + drawerData
+    .map((d) => `<section class="fp-d" style="--c:${esc(d.color)}"><h3 class="fp-dn">${esc(d.name)}</h3>${d.boxes
+      .map((b) => `<div class="fp-b"><div class="fp-bn">${esc(b.name)}</div><div class="fp-ws">${b.cards
+        .map((c) => `<button class="fp-w" data-action="ex-pick" data-id="${esc(c.word)}">${esc(c.word)}</button>`)
+        .join("")}</div></div>`)
+      .join("")}</section>`)
+    .join("");
+  $("#modal").hidden = false;
+  $("#modal-body").scrollTop = 0;
+}
+function exPick(word) {
+  exPicked = { k: "frame", id: word, title: word, label: "思考のフレーム" };
+  $("#modal").hidden = true;
+  drawExplain();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function exPasteModal(id, text) {
@@ -3401,7 +3233,6 @@ document.addEventListener("click", async (ev) => {
   else if (a === "news-reload") { newsDay = null; newsData = null; newsDays = null; renderNews(); }
   else if (a === "task-connect") createTask("connect", "ノートの関係を探す", { mode: "connect_dots" });
   else if (a === "task-lint") createTask("lint", "ノートの不備を点検", { mode: "weekly_lint" });
-  else if (a === "task-cards") createTask("cards", "カードの追加", { limit: 20 });
   else if (a === "task-learn") {
     const topic = $("#learn-topic").value.trim();
     if (!topic) return toast("テーマを入力してください。");
@@ -3409,10 +3240,6 @@ document.addEventListener("click", async (ev) => {
     createTask("learn", topic.slice(0, 40), { topic, style: learnStyle, minutes: parseInt($("#learn-minutes").value) });
   }
 
-  else if (a === "train-start") startTrain();
-  else if (a === "reveal") { session.revealed = true; renderQuiz(); }
-  else if (a === "grade") grade(el.dataset.g);
-  else if (a === "train-quit") quitTrain();
 
   else if (a === "run-worker") runWorker();
   else if (a === "run-now") {
@@ -3497,7 +3324,9 @@ document.addEventListener("click", async (ev) => {
   else if (a === "ex-start") exStart(el.dataset.k, el.dataset.id);
   else if (a === "ex-paste") exPasteModal(el.dataset.id, "");
   else if (a === "md-zoom") el.classList.toggle("zoom");
-  else if (a === "ex-next") { exTodayShift++; drawExplain(); }
+  else if (a === "ex-next") { if (exPicked) exPicked = null; else exTodayShift++; drawExplain(); }
+  else if (a === "ex-pick-open") exPickOpen();
+  else if (a === "ex-pick") exPick(el.dataset.id);
   else if (a === "owned-detail") {
     const o = (bookOwned || []).find((x) => x.title === el.dataset.id);
     if (!o) return;
@@ -3664,7 +3493,7 @@ function toggleMic() {
 // ---------------------------------------------------------------- ライフサイクル
 window.addEventListener("online", () => { setNet(true); syncAll(); });
 window.addEventListener("offline", () => setNet(false));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !session) syncAll(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncAll(); });
 // 依頼が動いている間は、1分ごとに状況を読み直す (画面を見ているときだけ)
 setInterval(() => {
   if (document.hidden || !GH.configured() || !taskState.list.length) return;
