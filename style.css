@@ -983,8 +983,6 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .dk-stats td { text-align: right; }
 .dk-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 6px; font-size: 12.5px; color: var(--text-2); }
 .dk-kind { font-weight: 700; color: var(--accent); }
-.dk-bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 12px; }
-.dk-bar div { height: 100%; background: var(--accent); }
 .dk-box { padding: 18px 16px 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
 .dk-text { margin: 0 0 12px; font-size: 16px; line-height: 1.75; }
 .dk-q { margin: 0 0 10px; font-size: 13.5px; color: var(--text-2); }
@@ -1045,3 +1043,15 @@ p.dk-step-ng { margin: 0 0 4px; font-size: 13px; }
 .help-q { width: 28px; height: 28px; margin: -6px 0; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 700; line-height: 1; }
 .help-text { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; line-height: 1.7; color: var(--text); }
 .dk-redo { display: block; margin: 8px auto 0; min-height: 44px; }
+.cal { margin: 0 0 16px; padding: 14px 14px 10px; border-radius: 18px; background: var(--surface); }
+.cal-top { gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.cal-mon { font-size: 15px; font-weight: 700; color: var(--text); }
+.cal-streak { font-size: 13px; font-weight: 700; color: var(--accent); }
+.cal-badge { padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-g i { font-style: normal; text-align: center; font-size: 11px; color: var(--text-3); }
+.cal-c { min-height: 46px; padding: 3px 2px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; font-size: 10px; line-height: 1.3; color: var(--text-2); }
+.cal-c b { font-size: 12px; font-weight: 600; color: var(--text); }
+.cal-c.done { background: var(--accent-soft); }
+.cal-c.done b { color: var(--accent); }
+.cal-c.today { outline: 2px solid var(--accent); outline-offset: -2px; }
