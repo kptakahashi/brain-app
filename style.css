@@ -757,7 +757,9 @@ button.small { min-height: 44px; }
 .modal-body .nd-title { margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: 21px; font-weight: 800; line-height: 1.45; word-break: auto-phrase; }
 .nd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #736d64; }
 .nd-conf { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: 2px 8px; }
-.nd-key { margin: var(--gap-3) 0; font-size: 16px; font-weight: 500; line-height: 1.65; word-break: auto-phrase; }
+.nd-key { margin: var(--gap-3) 0 var(--gap-4); font-size: 16px; font-weight: 500; line-height: 1.85; word-break: auto-phrase; }
+.nd-s { display: block; }
+.nd-s + .nd-s { margin-top: 10px; } /* 文と文の間は、1文の中の改行より広く空ける */
 .nd-body p { margin: 0 0 10px; font-size: 15px; line-height: 1.8; }
 .nd-points { margin: 0 0 var(--gap-3); padding-left: 1.2em; }
 .nd-points li { margin: 0 0 8px; font-size: 15px; line-height: 1.75; }
@@ -767,8 +769,6 @@ button.small { min-height: 44px; }
 .nd-guess { margin-left: 8px; padding: 1px 8px; border: 1px solid #b0a99e; border-radius: 10px; font-size: 11px; color: #5c564d; }
 .nd-hyp { margin-top: 6px; min-height: 36px; }
 .nd-hypo + .nd-hypo { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2ddd4; }
-.nd-hypo-sub { font-size: 14px !important; color: #5c564d; }
-.nd-hypo-sub b { margin-right: 8px; font-size: 12px; }
 .nd-rs { display: flex; flex-direction: column; gap: 8px; margin-top: var(--gap-2, 8px); }
 .nd-sub { margin-top: var(--gap-4); font-size: 14.5px; line-height: 1.75; }
 .nd-sub b { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }

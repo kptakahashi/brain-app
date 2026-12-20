@@ -735,7 +735,13 @@ function newsOldBodyHtml(it) {
 
 /** 新しい形: 太字のメッセージと論拠の箇条書き (記事の事実) の下に、記事に無い推論を出す。
  *  why = なぜ起きたかの推論 (記事に理由があれば空)、hypotheses = ここから言えることの仮説 (出典: Thinking の brain/NEWS.md)。
- *  2026-12-20 の途中の形 (implication と *_basis) も読めるようにしておく */
+ *  2026-12-20 の途中の形 (implication と *_basis) も読めるようにしておく。
+ *  仮説の根拠と外れる条件 (reasons・refuted_if) は出さない。仮説は記事から言えないことで、根拠の欄は文字数を増やすだけだった (本人と決めた 2026-12-20)
+ *  メッセージは文ごとに分け、文と文の間を1行の中の改行より広く空ける */
+function sentences(text) {
+  return String(text || "").split(/(?<=[。！？])/).map((s) => s.trim()).filter(Boolean);
+}
+
 function newsReasonHtml(it) {
   const id = esc(it.id || "");
   const box = (label, badge, body) =>
@@ -745,15 +751,13 @@ function newsReasonHtml(it) {
     .map(
       (h, i) =>
         '<div class="nd-hypo">' +
-        "<p>" + esc(h.claim) + "</p>" +
-        (h.reasons ? '<p class="nd-hypo-sub"><b>根拠</b>' + esc(h.reasons) + "</p>" : "") +
-        (h.refuted_if ? '<p class="nd-hypo-sub"><b>外れる条件</b>' + esc(h.refuted_if) + "</p>" : "") +
+        "<p>" + sentences(h.claim).map((x) => '<span class="nd-s">' + esc(x) + "</span>").join("") + "</p>" +
         '<button class="text-btn nd-hyp" data-action="news-rs" data-k="hyp" data-i="' + i + '" data-id="' + id + '">この仮説を調べる</button>' +
         "</div>"
     )
     .join("");
   return (
-    '<p class="nd-key">' + esc(it.message) + "</p>" +
+    '<p class="nd-key">' + sentences(it.message).map((s) => '<span class="nd-s">' + esc(s) + "</span>").join("") + "</p>" +
     '<ul class="nd-points">' + (it.summary || []).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" +
     (it.why ? box("なぜ起きたか", it.why_basis === "article" ? "記事" : "推論", "<p>" + esc(it.why) + "</p>") : "") +
     (hypHtml ? box("ここから言えること", "仮説", hypHtml) : "") +
@@ -778,7 +782,6 @@ function newsResearchQuestion(it, kind, index) {
   if (kind === "hyp" && index != null && hyps[index]) {
     const h = hyps[index];
     return "次の仮説が正しいかを調べてほしい。仮説: " + h.claim +
-      (h.reasons ? " 根拠: " + h.reasons : "") + (h.refuted_if ? " 外れる条件: " + h.refuted_if : "") +
       " 元の記事: " + src + "。当たる証拠と外れる証拠の両方を示してほしい。";
   }
   if (kind === "hyp")
