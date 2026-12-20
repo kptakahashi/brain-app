@@ -762,6 +762,13 @@ button.small { min-height: 44px; }
 .nd-conf { font-size: 11px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: 2px 8px; }
 .nd-key { margin: var(--gap-3) 0; font-size: 16px; font-weight: 500; line-height: 1.65; word-break: auto-phrase; }
 .nd-body p { margin: 0 0 10px; font-size: 15px; line-height: 1.8; }
+.nd-points { margin: 0 0 var(--gap-3); padding-left: 1.2em; }
+.nd-points li { margin: 0 0 8px; font-size: 15px; line-height: 1.75; }
+.nd-wh { margin: 0 0 var(--gap-3); padding: 10px 12px; border-radius: 8px; background: #f4f1ec; }
+.nd-wh b { font-size: 13px; color: #5c564d; }
+.nd-wh p { margin: 4px 0 0; font-size: 15px; line-height: 1.75; }
+.nd-guess { margin-left: 8px; padding: 1px 8px; border: 1px solid #b0a99e; border-radius: 10px; font-size: 11px; color: #5c564d; }
+.nd-hyp { margin-top: 6px; min-height: 36px; }
 .nd-sub { margin-top: var(--gap-4); font-size: 14.5px; line-height: 1.75; }
 .nd-sub b { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
 .nd-sub p { margin: 0; }
