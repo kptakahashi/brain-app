@@ -380,8 +380,10 @@ async function flushQueue() {
         await DB.qDel(it.id);
         toast("何度送っても失敗したため、送信を中止した項目があります: " + (it.path || it.kind), 6000);
       } else {
-        await DB.qAdd({ ...it, id: undefined, attempts, lastError: e.message });
-        await DB.qDel(it.id);
+        // id を項目ごと外して入れ直す。値が undefined の id が残っていると、IndexedDB は新しい番号を振らずにエラーを出す
+        const { id, ...rest } = it;
+        await DB.qAdd({ ...rest, attempts, lastError: e.message });
+        await DB.qDel(id);
       }
       return; // 認証エラー等は他も失敗するので今回は打ち切り
     }
