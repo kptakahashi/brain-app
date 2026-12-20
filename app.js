@@ -3063,6 +3063,22 @@ function fitText(root) {
     while (el.scrollWidth > el.clientWidth + 1 && size > 10) el.style.fontSize = (size -= 1) + "px";
   }
 }
+/** 開いているカードから、前 (step = -1) か次 (step = 1) のカードに移る。引き出しの中の箱をまたいで、一覧の順に進む。端では知らせて止まる */
+function drawerStep(step) {
+  const D = drawerData && drawerData.find((x) => x.name === drawerAt.d);
+  if (!D || drawerAt.c === null) return;
+  const order = D.boxes.flatMap((x) => x.cards.map((_, i) => ({ b: x.name, c: i })));
+  const i = order.findIndex((x) => x.b === drawerAt.b && x.c === drawerAt.c);
+  const next = i < 0 ? null : order[i + step];
+  if (!next) return toast(step > 0 ? "これが最後のカードです。" : "これが最初のカードです。", 1800);
+  drawerGo(next);
+  window.scrollTo(0, 0);
+  const sec = $("#view-drawer");
+  sec.classList.remove("swipe-l", "swipe-r");
+  void sec.offsetWidth; // アニメーションをやり直す
+  sec.classList.add(step > 0 ? "swipe-l" : "swipe-r");
+}
+
 /** 引き出しの中を移る。端末の「戻る」で1つ前に戻れるよう履歴に積む */
 function drawerGo(next) {
   Object.assign(drawerAt, next);
@@ -4061,6 +4077,7 @@ $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") clos
 // ---------------------------------------------------------------- 横スワイプで面を切り替える
 // 知る (ニュース/本/特異点)・調べる (深掘り/パネル)で、左右に払うと隣の面へ移る
 // ニュースの記事を開いているときは、左右に払うと前後の記事へ移る
+// 引き出しのカードを開いているときは、左右に払うと前後のカードへ移る
 const SWIPE_SUBS = {
   news: { order: ["news", "books", "signals"], cur: () => knowSub, go: (k) => { setKnowSub(k); renderKnow(); } },
   explore: { order: ["research", "panel"], cur: () => exploreSub, go: (k) => { setExploreSub(k); renderExploreAll(); } },
@@ -4069,25 +4086,27 @@ let swipe = null;
 document.addEventListener("touchstart", (e) => {
   swipe = null;
   const nd = !$("#modal").hidden && $("#modal-body .nd[data-news-id]");
+  const card = view === "drawer" && drawerAt.c !== null && $("#modal").hidden;
   if (e.touches.length !== 1 || !$("#rv").hidden) return;
-  if (!nd && (!SWIPE_SUBS[view] || !$("#modal").hidden)) return;
+  if (!nd && !card && (!SWIPE_SUBS[view] || !$("#modal").hidden)) return;
   // 入力欄や横にスクロールする場所の上では切り替えない
   if (e.target.closest("input, textarea, select, audio, [data-noswipe]")) return;
   for (let el = e.target; el && el !== document.body; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return;
   }
   const t = e.touches[0];
-  swipe = { x: t.clientX, y: t.clientY, at: Date.now(), newsId: nd ? nd.dataset.newsId : "" };
+  swipe = { x: t.clientX, y: t.clientY, at: Date.now(), newsId: nd ? nd.dataset.newsId : "", card };
 }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (!swipe) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
   const quick = Date.now() - swipe.at < 700;
-  const newsId = swipe.newsId;
+  const newsId = swipe.newsId, card = swipe.card;
   swipe = null;
   if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
   if (newsId) return newsStep(newsId, dx < 0 ? 1 : -1);
+  if (card) return drawerStep(dx < 0 ? 1 : -1);
   const S = SWIPE_SUBS[view];
   if (!S) return;
   const i = S.order.indexOf(S.cur());

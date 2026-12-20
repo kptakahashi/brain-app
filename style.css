@@ -258,11 +258,11 @@ nav#tabbar button.active { color: var(--accent); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .modal-title { font-weight: 700; font-size: 14.5px; }
 .modal-body { padding: 16px 18px 34px; overflow-y: auto; font-size: 14px; line-height: 1.8; }
-/* ニュースの記事は画面の上端から下端までを使う。上に一覧が透けて見える隙間を作らない */
-.modal:has(.nd[data-news-id]) .modal-box {
+/* ニュースの記事とノートは画面の上端から下端までを使う。上に一覧が透けて見える隙間を作らない */
+.modal:has(.nd[data-news-id]) .modal-box, .modal.paper .modal-box {
   height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top);
 }
-.modal:has(.nd[data-news-id]) .modal-body { flex: 1; min-height: 0; padding-bottom: calc(34px + env(safe-area-inset-bottom)); }
+.modal:has(.nd[data-news-id]) .modal-body, .modal.paper .modal-body { flex: 1; min-height: 0; padding-bottom: calc(34px + env(safe-area-inset-bottom)); }
 .modal-body h1, .modal-body h2, .modal-body h3, .modal-body h4 { margin: 16px 0 6px; font-size: 15px; color: var(--text); letter-spacing: 0; }
 .modal-body h1 { font-size: 17px; }
 .modal-body ul { padding-left: 20px; margin: 6px 0; }
