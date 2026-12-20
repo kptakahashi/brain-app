@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 </head>
 <body>
 
@@ -199,7 +199,14 @@
   </section>
 
   <!-- ============ 対話 ============ -->
+  <!-- ============ 判断の練習 (考えるの中の画面) ============ -->
+  <section id="view-drill" class="view" hidden>
+    <button class="sub-back" data-action="sub-back">← 考えるに戻る</button>
+    <div id="drill-body"></div>
+  </section>
+
   <section id="view-think" class="view" hidden>
+    <div id="drill-entry"></div>
     <div id="ex-today"></div>
     <details id="ex-howto" class="ex-howto"><summary>練習の進め方</summary>
       <ol>
@@ -260,7 +267,8 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="gh.js?v=59"></script>
-<script src="app.js?v=59"></script>
+<script src="gh.js?v=60"></script>
+<script src="drill.js?v=60"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>

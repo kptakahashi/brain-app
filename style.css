@@ -972,3 +972,62 @@ p, li, h1, h2, h3, h4, .meta, .title, .dr-desc { text-wrap: pretty; }
 .dr-plate .dr-panel { background: color-mix(in srgb, #e2d4a7 58%, var(--c, #c8892f)); box-shadow: inset 0 3px 4px rgba(40,20,5,.35); }
 .dr-plate .dr-name { color: #2a1205; }
 .dr-plate .dr-en { color: #2a1205; opacity: .7; }
+
+/* 判断の練習: 1問ずつのカード。答えのボタンは2つ並べ、型を選ぶボタンは名前と説明を1行ずつ */
+.dk-entry { margin-bottom: 16px; }
+.dk-stats { margin: 10px 0 6px; font-size: 13px; color: var(--text-2); }
+.dk-stats summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.dk-stats table { width: 100%; border-collapse: collapse; }
+.dk-stats th, .dk-stats td { padding: 6px 0; border-top: 1px solid var(--border); text-align: left; font-weight: 500; }
+.dk-stats td { text-align: right; }
+.dk-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 6px; font-size: 12.5px; color: var(--text-2); }
+.dk-kind { font-weight: 700; color: var(--accent); }
+.dk-bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 12px; }
+.dk-bar div { height: 100%; background: var(--accent); }
+.dk-box { padding: 18px 16px 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.dk-text { margin: 0 0 12px; font-size: 16px; line-height: 1.75; }
+.dk-q { margin: 0 0 10px; font-size: 13.5px; color: var(--text-2); }
+.dk-two { display: flex; gap: 10px; margin: 6px 0 4px; }
+.dk-ans { flex: 1; min-height: 52px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.dk-ans:active, .dk-type:active { background: var(--surface-2); }
+.dk-types { display: flex; flex-direction: column; gap: 8px; }
+.dk-type { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; min-height: 52px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dk-type b { font-size: 15px; }
+.dk-type small { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.dk-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 14px; }
+.dk-card { min-height: 72px; padding: 8px; border: 2px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.dk-card.on { border-color: var(--accent); background: var(--surface-2); color: var(--accent); }
+.dk-anchor { margin: 0 0 14px; font-size: 32px; font-weight: 800; text-align: center; letter-spacing: .02em; }
+.dk-est { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.dk-est input { flex: 1; min-height: 48px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 12px; font: inherit; font-size: 18px; background: var(--surface); color: var(--text); }
+.dk-verdict { margin: 0 0 10px; font-size: 18px; font-weight: 800; }
+.dk-verdict.ok { color: var(--ok); }
+.dk-verdict.ng { color: var(--err); }
+.dk-right { margin: 0 0 8px; font-size: 14.5px; font-weight: 700; line-height: 1.7; }
+.dk-bias { display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; color: var(--text-2); }
+.dk-why { margin: 0 0 12px; font-size: 14px; line-height: 1.8; color: var(--text-2); }
+.dk-venn { margin: 4px 0 12px; }
+.dk-venn svg { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; stroke-width: 1.5; }
+.dk-venn text { stroke: none; }
+.dk-venn ellipse { stroke: var(--text-3); stroke-width: 1.5; }
+.dk-venn .dk-v0 { fill: var(--surface-2); }
+.dk-venn .dk-v1 { fill: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.dk-venn .dk-v2 { fill: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.dk-venn text { font-size: 12px; fill: var(--text); }
+.dk-venn figcaption { margin-top: 4px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
+.dk-opts { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.dk-opt { min-height: 48px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; line-height: 1.6; text-align: left; cursor: pointer; }
+.dk-opt:active { background: var(--surface-2); }
+.dk-conf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 10px; }
+.dk-area { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; line-height: 1.7; color: var(--text); }
+.dk-table { width: 100%; margin: 0 0 12px; border-collapse: collapse; font-size: 13.5px; }
+.dk-table th, .dk-table td { padding: 6px 8px; border: 1px solid var(--border-strong); text-align: left; line-height: 1.5; }
+.dk-table th { background: var(--surface-2); font-weight: 700; }
+.dk-step { margin: 0 0 10px; padding: 10px 12px; border-left: 3px solid var(--border-strong); background: var(--surface-2); border-radius: 0 10px 10px 0; }
+.dk-step.now { border-left-color: var(--accent); background: transparent; }
+.dk-step-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 0 0 4px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
+.dk-step-a { margin: 0 0 4px; font-size: 15px; font-weight: 700; line-height: 1.6; }
+.dk-step-n { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text-2); }
+.dk-step-ex { font-weight: 400; color: var(--text-3); }
+.dk-step-ok { color: var(--ok); }
+.dk-step-ng { color: var(--err); }
