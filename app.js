@@ -872,8 +872,9 @@ const SORT_KEY = "brain.news.sort"; // { <記事id>: { v: "yes"|"later"|"no", r:
 const SORT_MAX = 3000;
 const SORT_REASONS = ["業界が遠い", "もう知っている", "話が小さい", "見出しで足りる"];
 const INTU_DONE_KEY = "brain.intuition.done"; // 感覚を言葉にした記事の id
+const INTU_DAY_KEY = "brain.intuition.day"; // 最後に感覚を言葉にした日。1日1本なので、書いた日はボタンを出さない
 const INTU_SEC = 300;
-const INTU_Q = "もしもあなたがこの記事に出てくる会社や組織の最高責任者なら、このニュースをどう感じますか。";
+const INTU_Q = "あなたが記事の会社や組織の最高責任者なら、どう感じますか。";
 const INTU_HINTS = ["どこが変か", "前にも見た形か", "なぜそう感じたか", "このあと何が起きそうか"];
 const INTU_CONF = [["high", "自信 高"], ["mid", "自信 中"], ["low", "自信 低"]];
 
@@ -901,13 +902,18 @@ function sortTargets() {
   return [...new Set([...newsOrder(), ...all])].filter((id) => !sortOf(id) && newsItem(id));
 }
 
+/** 一覧の上のボタンは1つだけ。仕分けていない記事があれば仕分け、無ければ感覚を言葉にする記事を選ぶ */
 function sortBarHtml() {
   const n = sortTargets().length;
-  const sorted = ((newsData && newsData.items) || []).some((x) => sortOf(x.id));
-  return (
-    (n ? '<button class="primary" data-action="sort-start">興味で仕分ける (まだの記事' + n + "件)</button>" : "") +
-    (sorted ? '<button class="ghost" data-action="sort-summary">仕分けの結果と、感覚を言葉にする練習</button>' : "")
-  );
+  if (n) return '<button class="primary" data-action="sort-start">仕分ける (' + n + "件)</button>";
+  let day = "";
+  try { day = localStorage.getItem(INTU_DAY_KEY) || ""; } catch {}
+  return intuTargets().length && day !== today() ? '<button class="primary" data-action="sort-summary">感覚を言葉にする</button>' : "";
+}
+
+/** 興味ありに仕分け、まだ言葉にしていない記事 */
+function intuTargets() {
+  return ((newsData && newsData.items) || []).filter((it) => sortOf(it.id) === "yes" && !intuDone.has(it.id));
 }
 
 function sortStart() {
@@ -923,14 +929,12 @@ function sortDraw() {
   while (r.i < r.ids.length && !newsItem(r.ids[r.i])) r.i++;
   if (r.i >= r.ids.length) return sortFinish();
   const it = newsItem(r.ids[r.i]);
-  const c = newsSection(it);
   const by = [it.author, it.source].filter(Boolean)[0] || "";
   const key = it.message ? sentences(it.message)[0] || "" : it.so_what || "";
-  $("#modal-title").textContent = "仕分け (" + r.ids.length + "件中" + (r.i + 1) + "件目)";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
+  $("#modal-title").textContent = r.i + 1 + " / " + r.ids.length;
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか固定文字
   $("#modal-body").innerHTML =
     '<div class="st">' +
-    '<div class="st-sec" style="--np-c:' + c.color + '">' + esc(c.label) + "</div>" +
     '<h3 class="st-head">' + esc(it.headline || it.title || "") + "</h3>" +
     '<div class="np-by">' + esc(by) + "</div>" +
     (key ? '<p class="st-key">' + esc(key) + "</p>" : "") +
@@ -939,14 +943,11 @@ function sortDraw() {
     '<button class="ghost" data-action="sort-pick" data-v="later">後で</button>' +
     '<button class="ghost" data-action="sort-pick" data-v="no">興味なし</button>' +
     "</div>" +
-    '<div class="st-why">理由を付けて興味なしにする場合は、次から選びます。</div>' +
     '<div class="st-chips">' +
     SORT_REASONS.map((x) => '<button class="ghost small" data-action="sort-pick" data-v="no" data-r="' + esc(x) + '">' + esc(x) + "</button>").join("") +
     "</div>" +
-    '<div class="st-foot">' +
-    (r.log.length > r.sent ? '<button class="text-btn" data-action="sort-undo">1つ前に戻る</button>' : "<span></span>") +
-    '<button class="text-btn" data-action="sort-stop">ここでやめる</button>' +
-    "</div></div>";
+    (r.log.length > r.sent ? '<button class="text-btn" data-action="sort-undo">1つ前に戻る</button>' : "") +
+    "</div>";
 }
 
 function sortPick(v, reason) {
@@ -1003,27 +1004,20 @@ function sortFinish() {
   sortSummary();
 }
 
-/** 仕分けの結果。興味ありの記事から1本を選んで、感覚を言葉にする */
+/** 仕分けを終えたら、興味ありの記事を並べる。押すとすぐ感覚を言葉にする画面になる。無ければ閉じる */
 function sortSummary() {
-  const items = (newsData && newsData.items) || [];
-  const by = { yes: [], later: [], no: [] };
-  for (const it of items) if (by[sortOf(it.id)]) by[sortOf(it.id)].push(it);
-  const n = by.yes.length + by.later.length + by.no.length;
-  const row = (it, btn) =>
-    '<div class="su-row"><button class="su-head" data-action="news-detail" data-id="' + esc(it.id) + '">' + esc(it.headline || it.title || "") + "</button>" +
-    (btn && !intuDone.has(it.id) ? '<button class="primary small" data-action="intu-start" data-id="' + esc(it.id) + '">感覚を言葉にする</button>' : "") +
-    (btn && intuDone.has(it.id) ? '<span class="su-done">記録済み</span>' : "") +
-    "</div>";
-  $("#modal-title").textContent = "仕分けの結果";
-  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
+  let day = "";
+  try { day = localStorage.getItem(INTU_DAY_KEY) || ""; } catch {}
+  const list = day === today() ? [] : intuTargets();
+  if (!list.length) {
+    $("#modal").hidden = true;
+    return;
+  }
+  $("#modal-title").textContent = "感覚を言葉にする記事を1本選ぶ";
+  // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済み
   $("#modal-body").innerHTML =
     '<div class="su">' +
-    '<p class="su-count">仕分けた' + n + "件のうち、興味ありは" + by.yes.length + "件、後では" + by.later.length + "件、興味なしは" + by.no.length + "件です。</p>" +
-    (by.yes.length
-      ? '<p class="su-lead">興味ありの記事から1本を選び、5分で感覚を言葉にします。</p><h4>興味あり</h4>' + by.yes.map((it) => row(it, true)).join("")
-      : '<p class="su-lead">興味ありの記事がありません。感覚を言葉にする練習は、興味ありの記事が出た日に行います。</p>') +
-    (by.later.length ? "<h4>後で</h4>" + by.later.map((it) => row(it, false)).join("") : "") +
-    (sortTargets().length ? '<div class="btn-row"><button class="ghost" data-action="sort-start">まだの記事を仕分ける</button></div>' : "") +
+    list.map((it) => '<button class="su-head" data-action="intu-start" data-id="' + esc(it.id) + '">' + esc(it.headline || it.title || "") + "</button>").join("") +
     "</div>";
   $("#modal").hidden = false;
 }
@@ -1054,21 +1048,17 @@ function intuDraw() {
     '<h3 class="st-head">' + esc(it.headline || it.title || "") + "</h3>" +
     (key ? '<p class="st-key">' + esc(key) + "</p>" : "") +
     '<p class="iu-q">' + INTU_Q + "</p>" +
-    '<p class="iu-rule">何も調べずに、感じたことをそのまま書きます。「なんか変だ」くらいの言葉でかまいません。</p>' +
-    '<label class="iu-label" for="iu-first">1. 最初の感覚を1行で書く</label>' +
-    '<input id="iu-first" maxlength="120" autocomplete="off" placeholder="例: 値下げの理由が分からず、気持ち悪い" value="' + esc(intu.first) + '"' + (intu.locked ? " readonly" : "") + ">" +
+    '<input id="iu-first" maxlength="120" autocomplete="off" placeholder="調べずに、最初の感覚を1行で" value="' + esc(intu.first) + '"' + (intu.locked ? " readonly" : "") + ">" +
     '<div class="seg small iu-conf">' +
     INTU_CONF.map(([k, label]) =>
       '<button class="' + (intu.conf === k ? "active" : "") + '" data-action="intu-conf" data-c="' + k + '"' + (intu.locked ? " disabled" : "") + ">" + label + "</button>"
     ).join("") +
     "</div>" +
     (intu.locked
-      ? '<label class="iu-label" for="iu-notes">2. 感覚を言葉にしていく</label>' +
-        '<div class="st-chips">' + INTU_HINTS.map((h) => '<button class="ghost small" data-action="intu-hint" data-h="' + h + '">' + h + "</button>").join("") + "</div>" +
-        '<textarea id="iu-notes" rows="8" placeholder="思いつくまま書き足します。書きにくいときは、上の問いを押します。">' + esc(intu.notes) + "</textarea>" +
+      ? '<div class="st-chips">' + INTU_HINTS.map((h) => '<button class="ghost small" data-action="intu-hint" data-h="' + h + '">' + h + "</button>").join("") + "</div>" +
+        '<textarea id="iu-notes" rows="8" placeholder="思いつくまま書き足す">' + esc(intu.notes) + "</textarea>" +
         '<div class="btn-row"><button class="primary" data-action="intu-save">記録する</button></div>'
-      : '<div class="btn-row"><button class="primary" data-action="intu-lock">この1行で決める</button></div>' +
-        '<p class="iu-rule">決めた1行は、あとから書き直せません。</p>') +
+      : "") +
     "</div>";
 }
 
@@ -1080,11 +1070,12 @@ function intuTick() {
   el.textContent = left > 0 ? "残り " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "5分たちました。ここで書き終えます。";
 }
 
-function intuLock() {
+/** 自信を選ぶと、最初の1行が決まる (あとから書き直せない) */
+function intuLock(conf) {
   if (!intu) return;
   intu.first = ($("#iu-first").value || "").trim();
   if (!intu.first) return toast("最初の感覚を1行で書いてください。", 2500);
-  if (!intu.conf) return toast("自信の度合いを選んでください。", 2500);
+  intu.conf = conf;
   intu.locked = true;
   intu.firstSec = Math.round((Date.now() - intu.start) / 1000);
   intuDraw();
@@ -1122,9 +1113,13 @@ async function intuSave() {
   const name = stamp() + "_" + String(intu.id).replace(/[^\w-]/g, "").slice(0, 40) + ".json";
   clearInterval(intuTimer);
   intuDone.add(intu.id);
-  try { localStorage.setItem(INTU_DONE_KEY, JSON.stringify([...intuDone].slice(-NEWS_READ_MAX))); } catch {}
+  try {
+    localStorage.setItem(INTU_DONE_KEY, JSON.stringify([...intuDone].slice(-NEWS_READ_MAX)));
+    localStorage.setItem(INTU_DAY_KEY, today());
+  } catch {}
   intu = null;
-  sortSummary();
+  $("#modal").hidden = true;
+  if (view === "news") renderNews();
   const ok = await queueOrRun({ kind: "putFile", path: P.intuNotes + "/" + name, text: JSON.stringify(rec, null, 1), message: "brain-intuition: note" });
   if (ok) toast("記録しました。", 2000);
 }
@@ -4330,11 +4325,9 @@ document.addEventListener("click", async (ev) => {
   else if (a === "sort-start") sortStart();
   else if (a === "sort-pick") sortPick(el.dataset.v, el.dataset.r);
   else if (a === "sort-undo") sortUndo();
-  else if (a === "sort-stop") sortFinish();
   else if (a === "sort-summary") sortSummary();
   else if (a === "intu-start") intuStart(el.dataset.id);
-  else if (a === "intu-conf") { intu.conf = el.dataset.c; $$(".iu-conf button").forEach((b) => b.classList.toggle("active", b === el)); }
-  else if (a === "intu-lock") intuLock();
+  else if (a === "intu-conf") intuLock(el.dataset.c);
   else if (a === "intu-hint") intuHint(el.dataset.h);
   else if (a === "intu-save") intuSave();
   else if (a === "news-reload") { newsDay = null; newsData = null; newsDays = null; renderNews(); }
