@@ -1056,3 +1056,34 @@ p.dk-step-ng { margin: 0 0 4px; font-size: 13px; }
 .cal-c.done { background: var(--accent-soft); }
 .cal-c.done b { color: var(--accent); }
 .cal-c.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 直観の練習: ニュースの仕分けと、感覚を言葉にする画面 */
+.news-sort { margin: 4px 0 10px; }
+.news-sort:empty { display: none; }
+.news-sort button { min-height: 48px; flex: 1 1 100%; }
+.np-sort { flex: none; font-size: 10.5px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; margin-right: 6px; }
+.st-sec { font-size: 12px; font-weight: 800; color: var(--np-c); letter-spacing: .04em; margin-bottom: 6px; }
+.modal-body .st-head { font-size: 19px; line-height: 1.45; margin: 0 0 6px; }
+.st-key { font-size: 15px; line-height: 1.7; color: var(--text-2); margin: 10px 0 0; }
+.st-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 22px; }
+.st-btns button { min-height: 56px; padding: 10px 6px; }
+.st-why { font-size: 12px; color: var(--text-3); margin: 16px 0 8px; }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-chips button { flex: 0 0 auto; }
+.st-foot { display: flex; justify-content: space-between; margin-top: 18px; }
+.su-count { font-size: 15px; font-weight: 700; line-height: 1.6; }
+.su-lead { font-size: 13.5px; color: var(--text-2); line-height: 1.6; }
+.su h4 { margin: 18px 0 6px; font-size: 13px; color: var(--text-3); }
+.su-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.su-head { flex: 1; text-align: left; background: none; border: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: 650; line-height: 1.5; color: var(--text); cursor: pointer; }
+.su-done { flex: none; font-size: 12px; color: var(--text-3); }
+.iu-timer { position: sticky; top: 0; z-index: 1; background: var(--surface); font-size: 15px; font-weight: 800; color: var(--accent); padding: 4px 0 10px; }
+.iu-timer.over { color: var(--err); }
+.iu-q { font-size: 15.5px; font-weight: 700; line-height: 1.6; margin: 18px 0 4px; }
+.iu-rule { font-size: 12.5px; color: var(--text-3); line-height: 1.6; margin: 4px 0 0; }
+.iu-label { display: block; font-size: 13.5px; font-weight: 700; margin: 18px 0 8px; }
+.iu input, .iu textarea { width: 100%; }
+.iu input[readonly] { background: var(--surface-2); }
+.iu-conf { margin-top: 10px; }
+.iu-conf button { flex: 1; }
+.iu .st-chips { margin-bottom: 10px; }
