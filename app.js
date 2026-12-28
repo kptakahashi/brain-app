@@ -438,6 +438,7 @@ async function createTask(type, title, payload, opts = {}) {
 const VIEW_PARENT = { capture: "drawer", learn: "drawer", drill: "think" };
 function switchView(v) {
   recShowing = "";
+  if (view === "drill" && v !== "drill") drillFlush(); // 練習の画面を離れるときに、解いた記録を送る
   view = v;
   // 引き出しは全画面。ヘッダーだけ隠し、下のタブは出したままにする
   document.body.classList.toggle("dr-immersive", v === "drawer");
@@ -465,7 +466,7 @@ async function refresh() {
     else if (view === "capture") await renderCapture();
     else if (view === "learn") await renderLearn();
     else if (view === "think") await renderThink();
-    else if (view === "drill") renderDrill();
+    else if (view === "drill") drillDraw();
     else if (view === "drawer") await renderDrawer({ reload: true });
     else if (view === "explore") await renderExploreAll();
   } catch {}
@@ -2529,7 +2530,14 @@ const DRILL_STEPS = [1, 3, 7, 21];
 const DRILL_KIND = { judge: "論証を判定する", card: "確かめるカードを選ぶ", anchor: "数字を見積もる", frame: "選ぶ", guess: "確率を直感で選ぶ", calib: "確信の度合いを付ける", steps: "手順で解く" };
 const DRILL_CONF = [50, 70, 90, 99];
 let drill = null; // 端末の記録 { seen: {id: {n, ok, step, due, last}}, stats: {キー: {n, ok}}, calib: [], anchors: [], frames: {}, days: {}, unsynced: [] }
-let drillRun = null; // 解いている回 { qs, i, stage, res: [{q, ok}], pick: [], anchor, frame }。手順で解く問題は ans (答え) と order (選択肢の並び) も持つ
+// 解いている回 { id, qs, trail, pos, shown, snaps, last }。trail は見せた画面を順に並べたもので、pos がいま見せている画面。
+// shown は問題ごとの最後に見せた画面、snaps は問題ごとの、最初に答える直前の記録の控え、last は最後に答えを記録した問題の番号。
+// 画面は { i, stage, pick, anchor, hi, frame, tf, cmp, html }。手順で解く問題は ans (答え) と order (選択肢の並び) も持つ
+let drillRun = null;
+/** いま見せている画面 */
+const drillAt = () => drillRun && drillRun.trail[drillRun.pos];
+/** 履歴に積む印。前の回の画面と取り違えないよう、回の id を付ける */
+const drillKey = () => (drillRun ? drillRun.id + ":" + drillRun.pos : null);
 
 const drillQs = () => (window.DRILL && window.DRILL.questions) || [];
 const drillTypes = () => (window.DRILL && window.DRILL.types) || {};
@@ -2614,19 +2622,34 @@ function drillMark(q, ok) {
   drillStat(q, ok);
 }
 
-function drillRecord(q, ok, ans) {
-  const t = today();
+/** 答える前の記録 (snap) に戻す。言語化の練習の記録と、まだ送っていないほかの答えは今のものを残す */
+function drillUndo(q, snap) {
+  const un = drill.unsynced, top = un[un.length - 1];
+  return { ...JSON.parse(snap), exDays: drill.exDays, marks: drill.marks, unsynced: top && top.id === q.id ? un.slice(0, -1) : [...un] };
+}
+
+/** 答えを記録し、解説の画面へ進む。mark は問題の種類ごとの記録。
+ *  答え直しは、最後に答えた問題なら記録を置き換える。それより前の問題なら、あとの問題の記録を消さないよう、解説だけを見せて記録は変えない */
+function drillRecord(q, ok, ans, mark) {
+  const { i } = drillAt(), { snaps, last } = drillRun, keep = drill, t = today();
+  const old = !!snaps[i] && last !== i;
+  if (snaps[i]) drill = drillUndo(q, snaps[i]);
+  else snaps[i] = JSON.stringify(drill);
   const doneBefore = pDone(t);
+  mark();
   const day = drill.days[t] || { n: 0, sc: 0, ok: 0 };
   day.n++;
   if (ok != null) { day.sc++; if (ok) day.ok++; }
   drill.days[t] = day;
   drill.unsynced.push({ d: t, id: q.id, kind: q.kind, ok, ans });
-  practiceCheck(doneBefore);
-  drillRun.res.push({ q, ok });
-  drillRun.stage = "done";
-  drillSave();
-  drillDraw();
+  const html = drillFeedbackHtml(q, ok);
+  if (old) drill = keep;
+  else {
+    drillRun.last = i;
+    practiceCheck(doneBefore);
+    drillSave();
+  }
+  drillGo({ stage: "done", html });
 }
 
 async function drillFlush() {
@@ -2644,7 +2667,8 @@ async function drillStart() {
   await drillLoad();
   if (!drillQs().length) return toast("問題を読み込めませんでした。");
   drillFlush();
-  drillRun = { qs: drillPick(), i: 0, stage: "ask", res: [], pick: [] };
+  const qs = drillPick(), first = drillPrepare(qs[0], 0);
+  drillRun = { id: Date.now(), qs, trail: [first], pos: 0, shown: { 0: first }, snaps: {}, last: -1 };
   switchView("drill");
   window.scrollTo(0, 0);
 }
@@ -2711,7 +2735,7 @@ function drillAsk(q) {
 }
 
 function drillStepsQuestionHtml(q) {
-  const r = drillRun, st = drillLast(q);
+  const r = drillAt(), st = drillLast(q);
   const body = st.inputs
     ? `${st.inputs.map((inp, j) => `<label class="dk-num"><span>${esc(inp.label)}</span><input id="drill-num-${j}" type="text" inputmode="decimal" autocomplete="off"><b>${esc(inp.unit)}</b></label>`).join("")}<button class="primary ex-go" data-action="drill-num">答える</button>`
     : `<div class="dk-opts">${r.order.map((i) => `<button class="dk-opt" data-action="drill-step" data-i="${i}">${esc(st.options[i])}</button>`).join("")}</div>`;
@@ -2719,7 +2743,7 @@ function drillStepsQuestionHtml(q) {
 }
 
 function drillStepsFeedbackHtml(q, ok) {
-  const r = drillRun, a = drillAreas()[q.area], st = drillLast(q);
+  const r = drillAt(), a = drillAreas()[q.area], st = drillLast(q);
   const mine = ok ? `<p class="dk-why">答え: ${esc(drillStepAns(st))}</p>` : `<p class="dk-why">あなたの答え: ${esc(drillStepMine(st, r.ans))}<br>正しい答え: ${esc(drillStepAns(st))}</p>`;
   const steps = q.steps
     .map((s, k) => `<div class="dk-step"><p class="dk-step-h">${esc(s.h || a.steps[k])}</p><p class="dk-step-a">${esc(drillStepAns(s))}</p><p class="dk-step-n">${esc(s.note)}</p></div>`)
@@ -2746,7 +2770,7 @@ async function drillAskClaude(q) {
 }
 
 function drillStepsAction(a, el) {
-  const r = drillRun, q = r.qs[r.i], st = drillLast(q);
+  const r = drillAt(), q = drillRun.qs[r.i], st = drillLast(q);
   if (a === "drill-step") r.ans = Number(el.dataset.i);
   else {
     const vals = st.inputs.map((_, j) => drillNum(($(`#drill-num-${j}`) || {}).value));
@@ -2754,13 +2778,11 @@ function drillStepsAction(a, el) {
     r.ans = vals;
   }
   const ok = drillStepOk(st, r.ans);
-  drillMark(q, ok);
-  drillRecord(q, ok, { ans: r.ans });
-  window.scrollTo(0, 0);
+  drillRecord(q, ok, { ans: r.ans }, () => drillMark(q, ok));
 }
 
 function drillQuestionHtml(q) {
-  const r = drillRun;
+  const r = drillAt();
   if (q.kind === "steps") return drillStepsQuestionHtml(q);
   if (q.kind === "guess") {
     return `<p class="dk-text">${esc(q.q)}</p><p class="dk-q">計算はせずに、直感で選んでください。</p>
@@ -2813,7 +2835,7 @@ function drillQuestionHtml(q) {
 
 function drillFeedbackHtml(q, ok) {
   const types = drillTypes();
-  const r = drillRun;
+  const r = drillAt();
   if (q.kind === "steps") return drillStepsFeedbackHtml(q, ok);
   if (q.kind === "guess") {
     return `<p class="dk-verdict ${ok ? "ok" : "ng"}">${ok ? "正解です" : "不正解です"}</p>${drillAreaQ(q)}
@@ -2868,34 +2890,27 @@ function drillFeedbackHtml(q, ok) {
 function drillDraw() {
   const root = $("#drill-body");
   if (!root) return;
-  const r = drillRun;
+  const r = drillAt();
   if (!r) {
     root.innerHTML = `<button class="primary ex-go" data-action="drill-start">練習を始める</button>`;
     return;
   }
-  const q = r.qs[r.i];
+  const q = drillRun.qs[r.i];
   const head = `<div class="dk-head"><span class="dk-kind">${esc(DRILL_KIND[q.kind] || "")}</span><span class="dk-count">${r.i + 1}問目</span></div>`;
   const body = r.stage === "done"
-    ? drillFeedbackHtml(q, r.res[r.res.length - 1].ok) + `<button class="primary ex-go" data-action="drill-next">次の問題へ</button><button class="text-btn dk-redo" data-action="drill-redo">答え直す</button>`
+    ? r.html + `<button class="primary ex-go" data-action="drill-next">次の問題へ</button><button class="text-btn dk-redo" data-action="drill-redo">答え直す</button>`
     : drillQuestionHtml(q);
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
   root.innerHTML = head + `<section class="dk-box">${body}</section>`;
 }
 
-/** 問題に入るときの準備。見積もりは最初の数字を、言い方はどちらの言い方で出すかを決める */
-function drillPrepare() {
-  const r = drillRun;
-  const q = r.qs[r.i];
-  r.prep = r.i;
-  // 答え直すときに、答える前の記録へ戻すための控え
-  r.snap = JSON.stringify(drill);
-  r.stage = "ask";
-  r.pick = [];
-  if (!q) return;
+/** 問題の最初の画面を作る。見積もりは最初の数字を、言い方はどちらの言い方で出すかを決める */
+function drillPrepare(q, i) {
+  const r = { i, stage: "ask", pick: [] };
   if (q.kind === "steps") {
     const st = drillLast(q);
     r.ans = null;
-    r.order = st.options ? shuf(st.options.map((_, i) => i)) : [];
+    r.order = st.options ? shuf(st.options.map((_, k) => k)) : [];
   }
   if (q.kind === "anchor") {
     const nh = drill.anchors.filter((a) => a.hi).length, nl = drill.anchors.length - nh;
@@ -2906,30 +2921,41 @@ function drillPrepare() {
     const f = drill.frames[q.id];
     r.frame = f ? (f.first.v === "gain" ? "loss" : "gain") : Math.random() < 0.5 ? "gain" : "loss";
   }
+  return r;
 }
 
-function renderDrill() {
-  if (drillRun && drillRun.prep !== drillRun.i) drillPrepare();
+/** 次の画面へ進む。「戻る」で1つ前の画面に戻れるよう履歴に積む */
+function drillGo(change) {
+  const r = drillRun, next = { ...drillAt(), ...change };
+  r.trail = [...r.trail.slice(0, r.pos + 1), next];
+  r.pos++;
+  r.shown[next.i] = next;
+  navPush();
   drillDraw();
+  window.scrollTo(0, 0);
+}
+
+/** 履歴の印 (drillKey) の画面が、いまの回に残っていれば、その番号を返す。無ければ -1 */
+function drillFind(key) {
+  const [id, pos] = String(key || "").split(":").map(Number);
+  return drillRun && drillRun.id === id && drillRun.trail[pos] ? pos : -1;
 }
 
 async function drillAction(a, el) {
-  const r = drillRun;
-  const q = r && r.qs[r.i];
+  const r = drillAt();
+  const q = r && drillRun.qs[r.i];
   if (a === "drill-start") return drillStart();
   if (a === "drill-end") { drillRun = null; drillFlush(); switchView("think"); window.scrollTo(0, 0); return; }
   if (!q) return;
   if (a === "drill-judge") {
     const v = el.dataset.v === "1";
-    if (v !== q.valid) { drillMark(q, false); return drillRecord(q, false, { v }); }
-    if (q.valid) { drillMark(q, true); return drillRecord(q, true, { v }); }
-    r.stage = "type";
-    return drillDraw();
+    if (v !== q.valid) return drillRecord(q, false, { v }, () => drillMark(q, false));
+    if (q.valid) return drillRecord(q, true, { v }, () => drillMark(q, true));
+    return drillGo({ stage: "type" });
   }
   if (a === "drill-type") {
     const ok = el.dataset.t === q.type;
-    drillMark(q, ok);
-    return drillRecord(q, ok, { v: false, t: el.dataset.t });
+    return drillRecord(q, ok, { v: false, t: el.dataset.t }, () => drillMark(q, ok));
   }
   if (a === "drill-card") {
     const i = Number(el.dataset.i);
@@ -2938,55 +2964,45 @@ async function drillAction(a, el) {
   }
   if (a === "drill-card-go") {
     const ok = r.pick.length === q.answer.length && q.answer.every((i) => r.pick.includes(i));
-    drillMark(q, ok);
-    return drillRecord(q, ok, { pick: [...r.pick].sort() });
+    return drillRecord(q, ok, { pick: [...r.pick].sort() }, () => drillMark(q, ok));
   }
   if (a === "drill-guess") {
     const i = Number(el.dataset.i), ok = i === q.answer;
-    drillTouch(q);
-    drillStat(q, ok);
-    return drillRecord(q, ok, { i });
+    return drillRecord(q, ok, { i }, () => { drillTouch(q); drillStat(q, ok); });
   }
-  if (a === "drill-tf") { r.tf = el.dataset.v === "1"; r.stage = "conf"; return drillDraw(); }
+  if (a === "drill-tf") return drillGo({ stage: "conf", tf: el.dataset.v === "1" });
   if (a === "drill-conf") {
     const conf = Number(el.dataset.c), ok = r.tf === q.truth;
-    drill.calib.push({ id: q.id, d: today(), conf, ok });
-    drillTouch(q);
-    drillStat(q, ok);
-    return drillRecord(q, ok, { tf: r.tf, conf });
+    return drillRecord(q, ok, { tf: r.tf, conf }, () => {
+      drill.calib.push({ id: q.id, d: today(), conf, ok });
+      drillTouch(q);
+      drillStat(q, ok);
+    });
   }
   if (q.kind === "steps" && r.stage !== "done" && (a === "drill-step" || a === "drill-num")) return drillStepsAction(a, el);
   if (a === "drill-ask") return drillAskClaude(q);
-  if (a === "drill-cmp") { r.cmp = el.dataset.v; r.stage = "est"; drillDraw(); const inp = $("#drill-est"); if (inp) inp.focus(); return; }
+  if (a === "drill-cmp") { drillGo({ stage: "est", cmp: el.dataset.v }); const inp = $("#drill-est"); if (inp) inp.focus(); return; }
   if (a === "drill-est-go") {
     const est = Number(($("#drill-est") || {}).value);
     if (!(est > 0)) return toast("0より大きい数字を入れてください。");
-    drill.anchors.push({ id: q.id, d: today(), hi: r.hi, anchor: r.anchor, cmp: r.cmp, est, truth: q.truth });
-    return drillRecord(q, null, { hi: r.hi, anchor: r.anchor, cmp: r.cmp, est });
+    return drillRecord(q, null, { hi: r.hi, anchor: r.anchor, cmp: r.cmp, est }, () =>
+      drill.anchors.push({ id: q.id, d: today(), hi: r.hi, anchor: r.anchor, cmp: r.cmp, est, truth: q.truth }));
   }
   if (a === "drill-frame") {
     const x = { v: r.frame, ans: Number(el.dataset.o), d: today() };
-    const f = drill.frames[q.id];
-    if (f) f.second = x; else drill.frames[q.id] = { first: x };
-    return drillRecord(q, null, x);
+    return drillRecord(q, null, x, () => {
+      const f = drill.frames[q.id];
+      if (f) f.second = x; else drill.frames[q.id] = { first: x };
+    });
   }
-  if (a === "drill-redo") {
-    // 答える前の記録に戻し、同じ問題をもう一度出す
-    drill = JSON.parse(r.snap);
-    r.res.pop();
-    drillPrepare();
-    drillSave();
-    drillDraw();
-    window.scrollTo(0, 0);
-    return;
-  }
+  // 同じ問題をもう一度出す。記録は、答えたときに置き換える
+  if (a === "drill-redo") return drillGo({ ...drillPrepare(q, r.i), hi: r.hi, anchor: r.anchor, frame: r.frame });
   if (a === "drill-next") {
-    r.i++;
+    const { qs, shown } = drillRun, i = r.i + 1;
     // 10問の区切りは無い。出し終えたら、次の問題を選び足す
-    if (r.i >= r.qs.length) r.qs.push(...drillPick().filter((x) => x !== r.qs[r.qs.length - 1]));
-    drillPrepare();
-    drillDraw();
-    window.scrollTo(0, 0);
+    if (i >= qs.length) qs.push(...drillPick().filter((x) => x !== qs[qs.length - 1]));
+    // 「戻る」で前の問題に戻っていたときは、次の問題を最後に見た画面で出す
+    drillGo(shown[i] || drillPrepare(qs[i], i));
   }
 }
 
@@ -3072,7 +3088,7 @@ async function renderDrillEntry() {
     })
     .join("");
   // eslint-disable-next-line no-unsanitized/property -- 組み立て済みの HTML。差し込む値は esc() 済みか数値・固定文字
-  root.innerHTML = `<section class="ex-today dk-entry">${helpHead("判断の練習", "論理の型、バイアス、確率の問題を、やめるまで出します。「考えるに戻る」でいつでもやめられます。最初の2問は、確率と論理の計算問題です。答えたあとに、使う考え方、解き方、間違いやすい点、応用を読みます。解説で分からないところは、Claude に聞けます。")}
+  root.innerHTML = `<section class="ex-today dk-entry">${helpHead("判断の練習", "論理の型、バイアス、確率の問題を、やめるまで出します。下の「考える」を押すと、いつでもやめられます。最初の2問は、確率と論理の計算問題です。答えたあとに、使う考え方、解き方、間違いやすい点、応用を読みます。解説で分からないところは、Claude に聞けます。")}
     <button class="primary ex-go" data-action="drill-start">練習を始める</button>
     <details class="dk-stats"><summary>型と領域ごとの正答率 (これまでの合計)</summary><table>${rows}${more}</table>
     ${drill.calib.length ? `<p class="dk-why">確信の度合い: ${esc(drillCalibStats())}</p>` : ""}</details></section>`;
@@ -3502,7 +3518,7 @@ function drawerGo(next) {
 }
 
 // ---------------------------------------------------------------- 端末の「戻る」
-// 画面 (タブ・知る/調べるの面・本棚の棚・引き出しの位置)が変わるたびに履歴に積み、
+// 画面 (タブ・知る/調べるの面・本棚の棚・引き出しの位置・練習の問題と解説)が変わるたびに履歴に積み、
 // 「戻る」でその1つ前の画面に戻す。開いている記事やノート (モーダル)は「戻る」で閉じる。
 let navRestoring = false;
 function screenState() {
@@ -3512,9 +3528,10 @@ function screenState() {
     bk: view === "news" && knowSub === "books" ? bookAt.domain : null,
     ex: view === "explore" ? exploreSub : null,
     dr: view === "drawer" ? { ...drawerAt } : null,
+    dk: view === "drill" ? drillKey() : null,
   };
 }
-const screenKey = (st) => JSON.stringify([st.v, st.ks, st.bk, st.ex, st.dr]);
+const screenKey = (st) => JSON.stringify([st.v, st.ks, st.bk, st.ex, st.dr, st.dk]);
 function navPush() {
   if (navRestoring) return;
   const st = screenState();
@@ -3559,6 +3576,8 @@ window.addEventListener("popstate", (e) => {
   if (!$("#modal").hidden) $("#modal").hidden = true;
   if (!$("#rv").hidden) closeViewer();
   if (!st || !st.v) return;
+  const dk = st.v === "drill" ? drillFind(st.dk) : -1;
+  if (st.v === "drill" && dk < 0) { history.back(); return; } // 終わった回の練習の画面は飛ばす
   const same = screenKey(st) === screenKey(screenState());
   if (same && !wasModal) { history.back(); return; } // 見た目の変わらない履歴は飛ばす
   if (same) return;
@@ -3568,10 +3587,12 @@ window.addEventListener("popstate", (e) => {
     if (st.ex) exploreSub = st.ex;
     bookAt.domain = st.bk || null;
     Object.assign(drawerAt, st.dr || { d: null, b: null, c: null });
+    if (dk >= 0) drillRun.pos = dk;
     if (st.v !== view) switchView(st.v);
     else if (view === "news") { if (knowSub === "books") drawBooks(); else renderKnow(); }
     else if (view === "explore") renderExploreAll();
     else if (view === "drawer") renderDrawer();
+    else if (view === "drill") drillDraw();
     window.scrollTo(0, 0);
   } finally {
     navRestoring = false;
@@ -4361,7 +4382,7 @@ document.addEventListener("click", async (ev) => {
   }
   else if (a === "goto") { switchView(el.dataset.view); window.scrollTo(0, 0); }
   else if (a === "sub-back") {
-    if (view === "drill" && drillRun) { drillRun = null; drillFlush(); }
+    if (view === "drill" && drillRun) return history.back(); // 練習は、端末の「戻る」と同じく1つ前の画面に戻す
     switchView(VIEW_PARENT[view] || "news");
     window.scrollTo(0, 0);
   }
