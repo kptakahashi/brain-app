@@ -135,6 +135,7 @@ async function boot() {
 /** 通知先 (購読の情報と、この端末だけに使う署名の鍵) を Thinking (private) の devices.json に書く。送るのは Thinking の news-push.yml */
 const Push = (() => {
   const KEY = "brain.push.device"; // この端末の id。あれば通知はオン
+  const SAVED = "brain.push.endpoint"; // devices.json に書けた通知先
   const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const deviceId = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
   const isOn = () => supported() && !!deviceId() && Notification.permission === "granted";
@@ -156,6 +157,7 @@ const Push = (() => {
     const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
     const { endpoint, keys } = sub.toJSON();
     await save(id, { id, subscription: { endpoint, keys }, vapid_private: d }, "brain: 通知をオンにする");
+    localStorage.setItem(SAVED, endpoint);
   }
 
   async function on() {
@@ -175,12 +177,13 @@ const Push = (() => {
     if (id) await save(id, null, "brain: 通知をオフにする");
   }
 
-  /** 「アプリを最新版に更新」などで購読が消えていたら、作り直す */
+  /** 「アプリを最新版に更新」などで購読が消えたか、通知先を保存できていなければ、作り直す */
   async function restore() {
     if (!isOn()) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      if (!(await reg.pushManager.getSubscription())) await subscribe(deviceId());
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub || sub.endpoint !== localStorage.getItem(SAVED)) await subscribe(deviceId());
     } catch {}
   }
 

@@ -118,7 +118,8 @@ self.addEventListener("notificationclick", (e) => {
   const id = (e.notification.data && e.notification.data.id) || "";
   e.waitUntil(
     (async () => {
-      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const wins = all.filter((w) => w.url.startsWith(self.registration.scope)); // 同じドメインの別のページを除く
       if (!wins.length) return self.clients.openWindow("./?news=" + encodeURIComponent(id));
       wins[0].postMessage({ type: "open-news", id });
       return wins[0].focus();
