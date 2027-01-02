@@ -35,6 +35,7 @@ const P = {
   practiceIndex: "brain/practice/index.json",
   drillLog: "brain/drill/log.json",
   intuNotes: "brain/intuition/notes",
+  pushDevices: "brain/push/devices.json",
 };
 
 // ---------------------------------------------------------------- ローカル保存 (IndexedDB)
@@ -126,6 +127,84 @@ async function boot() {
   await loadLocalCaches();
   syncAll();
   handleSharedIntake();
+  openNewsFromUrl();
+  Push.restore();
+}
+
+// ---------------------------------------------------------------- ニュースの新着の通知
+/** 通知先 (購読の情報と、この端末だけに使う署名の鍵) を Thinking (private) の devices.json に書く。送るのは Thinking の news-push.yml */
+const Push = (() => {
+  const KEY = "brain.push.device"; // この端末の id。あれば通知はオン
+  const SAVED = "brain.push.endpoint"; // devices.json に書けた通知先
+  const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const deviceId = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const isOn = () => supported() && !!deviceId() && Notification.permission === "granted";
+
+  const save = (id, device, message) =>
+    GH.updateJSON(P.pushDevices, { devices: [] }, (d) => ({
+      devices: [...((d && d.devices) || []).filter((x) => x.id !== id), ...(device ? [device] : [])],
+    }), message);
+
+  async function subscribe(id) {
+    const reg = await navigator.serviceWorker.ready;
+    const old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe(); // 署名の鍵を作り直すので、前の購読は使えない
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: await crypto.subtle.exportKey("raw", pair.publicKey),
+    });
+    const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    const { endpoint, keys } = sub.toJSON();
+    await save(id, { id, subscription: { endpoint, keys }, vapid_private: d }, "brain: 通知をオンにする");
+    localStorage.setItem(SAVED, endpoint);
+  }
+
+  async function on() {
+    if (!supported()) throw new Error("この端末のブラウザは通知に対応していません");
+    if ((await Notification.requestPermission()) !== "granted") throw new Error("通知が許可されていません。端末の設定で Brain の通知を許可してください");
+    const id = deviceId() || crypto.randomUUID();
+    await subscribe(id);
+    localStorage.setItem(KEY, id);
+  }
+
+  async function off() {
+    const id = deviceId();
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    localStorage.removeItem(KEY);
+    if (id) await save(id, null, "brain: 通知をオフにする");
+  }
+
+  /** 「アプリを最新版に更新」などで購読が消えたか、通知先を保存できていなければ、作り直す */
+  async function restore() {
+    if (!isOn()) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub || sub.endpoint !== localStorage.getItem(SAVED)) await subscribe(deviceId());
+    } catch {}
+  }
+
+  return { isOn, on, off, restore };
+})();
+
+/** 通知から開いたとき: 1件ならその記事、複数なら一覧を出す */
+async function openNews(id) {
+  newsDay = null;
+  $("#modal").hidden = true;
+  if (!$("#rv").hidden) closeViewer();
+  try { await loadNews(true); } catch {}
+  switchView("news");
+  if (id) newsDetail(id);
+}
+
+function openNewsFromUrl() {
+  const u = new URL(location.href);
+  if (!u.searchParams.has("news")) return;
+  history.replaceState(history.state, "", "./");
+  openNews(u.searchParams.get("news"));
 }
 
 // ---------------------------------------------------------------- 共有で届いたもの (Kindle ハイライト)
@@ -3963,11 +4042,22 @@ document.addEventListener("click", async (ev) => {
     $("#modal-title").textContent = "設定";
     $("#modal-body").innerHTML = `<div class="cards">
       <div class="card"><div class="title">接続先のリポジトリ</div><div class="meta">${esc(c.owner || "")}/${esc(c.repo || "")} (${esc(c.branch || "main")})</div></div>
+      <div class="card clickable" data-action="push-toggle"><div class="title">ニュースの新着の通知: ${esc(Push.isOn() ? "オン" : "オフ")}</div></div>
       <div class="card clickable" data-action="force-sync"><div class="title">今すぐ同期</div></div>
       <div class="card clickable" data-action="force-update"><div class="title">アプリを最新版に更新</div><div class="meta">表示が崩れたときに使います</div></div>
       <div class="card clickable" data-action="logout"><div class="title">接続をやり直す</div></div>
     </div>`;
     $("#modal").hidden = false;
+    return;
+  }
+  if (a === "push-toggle") {
+    const turnOn = !Push.isOn();
+    $("#modal").hidden = true;
+    toast(turnOn ? "通知をオンにしています…" : "通知をオフにしています…");
+    try {
+      await (turnOn ? Push.on() : Push.off());
+      toast(turnOn ? "通知をオンにしました。" : "通知をオフにしました。");
+    } catch (e) { toast("通知の設定を変えられませんでした: " + e.message, 6000); }
     return;
   }
   if (a === "force-sync") { $("#modal").hidden = true; toast("同期しています…"); await syncAll(); toast("同期しました。"); return; }
@@ -4463,4 +4553,7 @@ setInterval(() => {
 
 boot();
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "open-news") openNews(e.data.id); });
+}

@@ -8,15 +8,15 @@
  *    (使うと、公開から最長 10 分は古い index.html が返り、古い版の画面が出る)。
  *  - GitHub APIと音声Blobはキャッシュしない(アプリ側がIndexedDBで管理)。
  */
-const VERSION = "v93";
+const VERSION = "v94";
 const SHELL = "brain-shell-" + VERSION;
 const FILES = [
   "./",
   "./index.html",
-  "./style.css?v=80",
-  "./app.js?v=80",
-  "./gh.js?v=80",
-  "./drill.js?v=80",
+  "./style.css?v=81",
+  "./app.js?v=81",
+  "./gh.js?v=81",
+  "./drill.js?v=81",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -95,5 +95,34 @@ self.addEventListener("fetch", (e) => {
   // それ以外(バージョン付き静的ファイル): キャッシュ優先
   e.respondWith(
     caches.match(e.request, { ignoreSearch: false }).then((hit) => hit || fetch(e.request))
+  );
+});
+
+// ニュースの新着の通知。中身は Thinking の brain/news_push.py が作る {title, body, id}
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch {}
+  e.waitUntil(
+    self.registration.showNotification(d.title || "新着があります", {
+      body: d.body || "",
+      icon: "./icon-192.png",
+      tag: "brain-news", // 読まないうちに次が来たら、1つに置き換える
+      renotify: true,
+      data: { id: d.id || "" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const id = (e.notification.data && e.notification.data.id) || "";
+  e.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const wins = all.filter((w) => w.url.startsWith(self.registration.scope)); // 同じドメインの別のページを除く
+      if (!wins.length) return self.clients.openWindow("./?news=" + encodeURIComponent(id));
+      wins[0].postMessage({ type: "open-news", id });
+      return wins[0].focus();
+    })()
   );
 });
